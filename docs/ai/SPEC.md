@@ -1,0 +1,398 @@
+# FrameGuard 完整計畫規格書
+
+<!-- project-pilot:begin -->
+> 專案同步：W0001（P01）｜當前：P01（待開始）
+
+## 實作與驗收現況
+
+| 階段 | 狀態 | 任務 | 驗收 | 人工驗收 | 品質關卡 | 契約測試 |
+| --- | --- | --- | --- | --- | --- | --- |
+| [P01 開發環境、專案骨架與品質關卡可執行](phases/P01.md) | 待開始 | 0/6 | 0/4 | 未確認 | 未執行 | 不適用：本階段尚無 API 邊界，CT-001 於 P06 實作 |
+| [P02 RAFT Small 與 Farneback 雙光流離線可行性](phases/P02.md) | 待開始 | 0/3 | 0/4 | 未確認 | 未執行 | 不適用：本階段只有分析模組內部函式，無 API 邊界 |
+| [P03 影片探測、固定幀率驗證與逐幀解碼時間軸](phases/P03.md) | 待開始 | 0/3 | 0/3 | 未確認 | 未執行 | 不適用：本階段只有分析模組內部函式，無 API 邊界 |
+| [P04 受控刪幀與凍結測試資料產生器](phases/P04.md) | 待開始 | 0/4 | 0/3 | 未確認 | 未執行 | 不適用：命令列工具，無 API 邊界 |
+| [P05 共用特徵、事件判定與分析核心可輸出完整結果](phases/P05.md) | 待開始 | 0/4 | 0/5 | 未確認 | 未執行 | 不適用：本階段產生 `result.data` 結構，API 邊界與 CT-001 於 P06 驗證 |
+| [P06 本機任務 API、取消清理與 CT-001 契約](phases/P06.md) | 待開始 | 0/4 | 0/5 | 未確認 | 未執行 | 未執行 |
+| [P07 前端預覽、結果並列與精確播放器](phases/P07.md) | 待開始 | 0/5 | 0/8 | 未確認 | 未執行 | 未執行 |
+| [P08 小規模評估、門檻固定與比較報表](phases/P08.md) | 待開始 | 0/3 | 0/3 | 未確認 | 未執行 | 不適用：命令列評估工具，無 API 邊界 |
+| [P09 跨平台整合、交付文件與展示準備](phases/P09.md) | 待開始 | 0/5 | 0/5 | 未確認 | 未執行 | 未執行 |
+
+最新紀錄：[W0001](WORKLOG.md) 完成規劃與規則選定
+
+- 影響階段：P01、P02、P03、P04、P05、P06、P07、P08、P09
+- 異動規則：無
+- 規則待辦：無
+- 變更與原因：依使用者提供的「整合後 計畫書.md」（專案根目錄，v1.1 整合草案，原檔未修改）逐題訪談後建立 `AGENTS.md`、`CLAUDE.md`、`.github/copilot-instructions.md`、`README.md`、`.gitignore`、`docs/ai/` 下 RULES、SPEC、STATUS、WORKLOG、PLAYBOOK、phases/P01～P09、decisions/ADR-001～ADR-002、contracts/CT-001.json，並經同意複製 `docs/ai/sync.py`、`docs/ai/quality.py`；`quality.json` 因尚無可執行命令，排入 P01-T05 建立。初選規則 CORE、GIT、TEST、PY、FLASK、API、JS、WEB 及 LOCAL-01～LOCAL-03，例外 PY-04、FLASK-04、WEB-03 精簡版。
+- 驗證：執行 `python3 docs/ai/sync.py --write`、`--check`、`--ready` 做結構檢查；未執行任何專案程式（尚不存在）。
+- 停在：尚未開始
+- 下一步：在專案根目錄依 SPEC §4 目錄建立套件骨架與 pyproject.toml（Ruff 設定、Python 3.11），執行 `ruff check .` 預期結束碼 0
+- 阻塞：無
+
+## 變更、決策與改善紀錄
+
+- [ADR-001](decisions/ADR-001.md) 本機單一 Flask 程序＋spawn 分析子程序＋NDJSON 串流｜已採用｜W0001
+- [ADR-002](decisions/ADR-002.md) 範圍分為展示必備層與延伸層｜已採用｜W0001
+<!-- project-pilot:end -->
+
+- 規劃模式：Standard
+- 規格版本：V1
+- 規格核准：已確認 W0001
+
+需求來源為使用者提供的「整合後 計畫書.md」（v1.1 整合草案，專案根目錄，原檔不修改），並經 2026-12-21 逐題訪談確認。本規格未改寫的細節以計畫書原文為準；兩者衝突時以本規格為準。
+
+## 1. 背景、目的與成功標準
+
+### 問題與價值
+
+固定鏡頭監視器影片中，行人位置突然跳躍或畫面整幅停住，都可能是時間不連續的線索。FrameGuard 協助檢視者定位值得回看的片段，只描述觀測到的跡象，不判定人為意圖、不輸出「造假機率」。這是電腦視覺期末專題，1 月 2 日展示（30 分鐘含問答）。
+
+### 研究問題
+
+- 疑似影格刪除：同樣使用 SSIM 時，換用 RAFT Small 深度光流相較 Farneback 能否改善短刪幀定位？代價多少運算時間？
+- 畫面凍結：結合 SSIM 與影格差異能否降低自然靜止與緩慢移動的誤報？
+
+### 成功標準（可重現）
+
+1. 在無獨立顯卡的筆電上，以 CPU 完成一部固定幀率 H.264 MP4 的分析，並列顯示兩種真實光流的刪幀結果與共用凍結結果（R02、R03、N01）。
+2. 取消、失敗、斷線及成功後伺服器都不留任務檔案；重新整理無法找回結果（R06、N02）。
+3. 播放器可跳轉、重播前後 3 秒、慢速及逐幀，以可見幀號核對（R07）。
+4. 小規模評估以調參組固定門檻、測試組產生可重現的分方法指標與耗時（R09）。
+5. 新環境依 README 斷網可完成一次分析與一次取消（R10、N07）。
+不承諾任何準確率、最低可偵測幀數或處理秒數；沒有實測前不得填入假定值。
+
+### 名詞（CORE-13）
+
+| 名詞 | 定義 | 識別字 |
+| --- | --- | --- |
+| 接點 | 修改後影片中兩個相鄰影格的接合處；第 `i` 個接點比較影格 `i−1` 與 `i`，記在 `pts_s[i]` | `frame` |
+| 刪幀事件 | 某管線判定的疑似影格刪除接點，`end_s = start_s` | `deletion` |
+| 凍結事件 | 左閉右開影格區間 `[start_frame, end_frame_exclusive)` 內影格近似相同 | `freeze` |
+| 管線／方法 | Farneback＋SSIM 或 RAFT Small＋SSIM | `farneback`、`raft_small` |
+| 任務 | 一次上傳到結果送出或終止的工作 | `job` |
+| 調參組／測試組 | 依原始來源分組的資料集，同源衍生片永遠同組 | `tune`、`test` |
+
+### 外部依賴、限制與假設
+
+- 依賴 FFmpeg／ffprobe 在 PATH、TorchVision 官方 `Raft_Small_Weights.DEFAULT`（安裝時準備，執行時離線）。
+- 2 人小組，組長為各階段簽收人；組員名單與分工待填（不阻塞 P01）。
+- 假設展示機為一般筆電，可能無 NVIDIA GPU；Apple Silicon 第一版用 CPU，不用 MPS。
+
+## 2. 範圍與現況
+
+### 現況
+
+新專案，從零開始。專案根目錄僅有計畫書；2026-12-21 執行 `git init`（尚無 commit）。沒有任何程式、測試或已驗證基線。
+
+### 展示必備層（本規格 R01～R10、N01～N08）
+
+計畫書 §1.1 不可變更需求全部保留：每次正式分析都執行 Farneback 與 RAFT Small；CPU 為最低基準、CUDA 自動；跳轉／重播前後 3 秒／上一幀／下一幀／慢速；可取消；不保存影片與結果；獨立的測試資料產生與評估程式；繁體中文介面。評估採小規模（約 5 個來源調參、5～10 個來源測試，以實際可取得來源為準）。
+
+### 延伸層（必備層全部送驗後才開始，需另行核准；ADR-002）
+
+- E1：WebCodecs＋MP4 demux 精確逐幀退路（計畫書 §2.3-3）。必備層在無法精確定位時明示瀏覽器限制。
+- E2：8×8 分區位移中位數取第 95 百分位統計（計畫書 §7.2）。
+- E3：原版三選二刪幀規則與低光流凍結變體對照（計畫書 §7.2）。
+- E4：140 部完整評估（20 來源 × 7 版本）。
+
+### 明確不做（計畫書 §1.2）
+
+YouTube 或遠端網址、攝影機錄製、帳號、資料庫、歷史紀錄、網頁匯出報告、網頁剪輯、指定分析區間、手動框選、浮水印 OCR、場景分類、片段插入／複製、換臉、精確估算刪除幾幀、自行訓練模型、雲端部署、Redis、Celery、前後端分離框架。
+
+## 3. 角色、流程與功能需求
+
+### 角色
+
+| 角色 | 權限與範圍 |
+| --- | --- |
+| 本機使用者（檢視者） | 選擇本機影片、分析、取消、檢視結果；無帳號，單次一部 |
+| 實驗操作者 | 以命令列執行測試資料產生與評估，指定輸入與輸出資料夾 |
+
+### 端到端流程
+
+選擇／拖曳本機影片 → 瀏覽器預覽 → 開始分析 → `POST /api/jobs` 保留 → 上傳與驗證 → 逐幀解碼 → 共用特徵 → Farneback 與 RAFT 逐對處理 → 共用凍結判定與兩組刪幀判定 → 清除暫存檔 → 回傳 `result` → 瀏覽器並列檢視。取消／錯誤／斷線 → 停止工作並清理 → 回到可操作狀態。狀態優先順序：失敗 → 疑似異常 → 證據不足 → 未發現明顯異常；取消為獨立終止事件。
+
+### R01 影片輸入與驗證（必備）
+
+- 使用者、觸發與前置：本機使用者選擇或拖曳一部影片。
+- 主流程：前端檢查大小（≤ 209,715,200 bytes）與可播放性，以 `URL.createObjectURL` 預覽，顯示檔名、容量、解析度、FPS、長度、影格數（未確認顯示「讀取中」）、實際運算裝置及「每次均執行兩種光流，CPU 分析時間可能較長」。後端獨立以 PyAV 檢查容器、H.264、視訊軌、長度 ≤ 120 秒、有效影格 ≥ 17、以有理數 FPS 與 PTS 判斷 CFR（容許時間基準量化誤差，29.97 不誤判）。以顯示順序、`pts_s[i] = (PTS[i] − PTS[0]) × time_base` 建立時間軸；長邊等比例縮至 320（不放大），產生 RGB 與灰階。
+- 替代與失敗流程：損毀、無視訊軌、時間戳無法對齊、VFR、非 H.264 MP4、超過容量或長度、影格不足，回對應錯誤碼與繁中提示（可轉成固定幀率 H.264 MP4）；不自動補幀或重新取樣。
+- 可觀察結果：30、29.97、25 FPS 測試片得到 N 個遞增時間戳與 N−1 組相鄰影格；VFR 片被拒絕並顯示轉檔提示。
+- 目前實作與證據：尚未實作；P03、P07。
+
+### R02 雙光流疑似刪幀偵測（必備）
+
+- 使用者、觸發與前置：分析開始，模型權重已準備。
+- 主流程：同一批縮放影格逐對執行 Farneback（`pyr_scale=0.5, levels=3, winsize=15, iterations=3, poly_n=5, poly_sigma=1.2, flags=0`）與 RAFT Small（`model.eval()`、`inference_mode`、配套 `weights.transforms()`、邊緣延伸填補至高寬 ≥128 且為 8 的倍數、取最後一次迭代、裁掉填補區），各產生 `motion` 序列。各管線對 `diff`、`1−ssim`、`motion` 計算前後各 15 個接點（排除自身）的 median／MAD 局部基準，尖峰條件 `x > m + max(5×MAD, min_delta)`；必須同時命中自身 motion 與共用 1−SSIM 尖峰，diff 僅輔助。與凍結起點／恢復點重合者註記為邊界不列刪幀；其餘相差 ≤ 2 幀歸群，以兩必要特徵 `(x−m)/max(5×MAD,min_delta)` 較小值為分數取最高、同分取最早。參數集中於 `config.py`。
+- 替代與失敗流程：有效鄰居少於 15 不補零，標示該處證據不足；CUDA 失敗或記憶體不足改用 CPU 重新完成 RAFT 並記錄；CPU 也失敗則整體 `failed`，不交付單方法結果；不得以傳統光流冒充 RAFT、不跳幀。
+- 可觀察結果：已知刪 15 幀的測試片，結果同時列出 `methods.farneback` 與 `methods.raft_small` 的事件、三項證據值與門檻、光流耗時；兩方法同接點不相加。
+- 目前實作與證據：尚未實作；P02、P05。
+
+### R03 共用疑似凍結偵測（必備）
+
+- 使用者、觸發與前置：分析中逐對取得 `diff`、`ssim`。
+- 主流程：`diff ≤ τd` 且 `ssim ≥ τs` 為低變化接點；連續低變化接點 `a..b` 至少 4 組，對應影格 `[a−1, b+1)`、長度 `b−a+2 ≥ 5`；片尾結算。前後各 15 個接點（排除進出接點），任一側至少 5 個有效接點且其中至少 3 個 `diff > τd` 且 `ssim < τs` 才有活動支持；只有單側標原因；兩側不足記待確認區間不算檢出。光流不是必要條件。
+- 替代與失敗流程：整片無符合活動條件的視窗且無事件 → `insufficient_evidence`。
+- 可觀察結果：凍結 `[100,115)` 的 30 FPS 片得到 `start_frame=100`、`end_frame_exclusive=115`、0.5 秒。
+- 目前實作與證據：尚未實作；P05。
+
+### R04 結果狀態與用語（必備）
+
+- 使用者、觸發與前置：分析完成或失敗。
+- 主流程：`suspected`「偵測到疑似異常」、`none_detected`「未發現明顯異常」、`insufficient_evidence`「畫面變化不足，無法可靠判斷」、失敗「分析未完成」（以 `error` 事件傳達）。另列局部無法判定區間。刪幀時間是修改後影片兩幀的接合位置。
+- 替代與失敗流程：任一必要方法失敗、無法解碼或清理失敗不得顯示成功結論；串流未收到終止事件即視為失敗。
+- 可觀察結果：一方法拋錯時前端顯示「分析未完成」，不顯示「未發現明顯異常」。
+- 目前實作與證據：尚未實作；P05、P07。
+
+### R05 單一任務 API 與分析進度串流（必備）
+
+- 使用者、觸發與前置：前端開始分析。
+- 主流程：依第 5 章契約；`POST /api/jobs` 保留（忙碌 409），`POST /api/jobs/{id}/analyze` 以 `application/octet-stream` 傳送 `File`、伺服器分塊累計大小，回 `application/x-ndjson` 進度與唯一終止事件；兩種光流都完成該對才增加完成數；成功前不顯示 100%。
+- 替代與失敗流程：串流前錯誤回 HTTP `400/409/413/415/422/503`＋`code`／`message`；串流後回 `error` 事件；禁止重複提交。
+- 可觀察結果：Flask 測試客戶端收到多筆 `progress` 後恰好一筆 `result`，數值無 `NaN`／`Infinity`／本機路徑。
+- 目前實作與證據：尚未實作；P06。
+
+### R06 取消與資料清除（必備）
+
+- 使用者、觸發與前置：保留、上傳中或分析中的任務。
+- 主流程：上傳中 `AbortController` 停止傳送並送 `DELETE`；`DELETE` 回 `202` 後前端每秒重送直到 `204` 或 `500`。上傳中、解碼時及每次光流推論前後檢查取消旗標；協作停止逾寬限才終止子程序；關閉解碼器與管線後刪檔。成功時父程序取得記憶體結果、等子程序退出、刪除任務目錄後才送 `result`，送出後釋放。所有出口 `finally` 保底；啟動時只清除本應用已失效的任務目錄。前端不使用 `localStorage`、`sessionStorage`、IndexedDB 或 Service Worker 快取，切換檔案或離開頁面時釋放物件網址與結果。
+- 替代與失敗流程：清理失敗重試並明示錯誤；逾時或未知 ID 顯示無法確認，不誤報完成；斷線、生成器關閉或心跳失敗由伺服器自行清理。
+- 可觀察結果：運算中取消後在 LOCAL-02 時限內回 `204`，暫存目錄不存在，可立即開始下一次分析；重整頁面後無結果。
+- 目前實作與證據：尚未實作；P06、P07。
+
+### R07 結果檢視與播放（必備）
+
+- 使用者、觸發與前置：收到 `result`；伺服器已刪檔，前端保留原始 `File`。
+- 主流程：摘要（狀態、長度、有效影格、總耗時、端到端處理 FPS、裝置）；兩方法左右並列；共用凍結；事件表（類型、方法、接點或區間、幀號、理由、跳轉、重播）；Chart.js 曲線（diff、SSIM、兩種光流，共用時間軸、依量綱分圖、門檻與事件標記、可點擊定位）；影格對照截圖由隱藏播放器與 Canvas 擷取。播放器：播放、暫停、拖曳、時間與影格、0.25×／0.5×／1×、上一幀、下一幀。點事件暫停並定位起點；重播 `max(0, start_s−3)` 至 `min(duration_s, end_s+3)` 後暫停；切換事件、手動跳轉或逐幀取消舊停止條件；逐幀使用後端 `pts_s` 定位到目標幀顯示區間內部，以 `seeked` 與 `requestVideoFrameCallback` 的 `mediaTime` 核對；首尾禁用越界；快速連按以最後目標為準。
+- 替代與失敗流程：無法精確定位時明示瀏覽器限制，不把近似定位標為精確（精確退路屬延伸 E1）；缺邊界幀時顯示原因。
+- 可觀察結果：Chrome／Edge 以帶可見幀號的 25、30、29.97 FPS 測試片逐幀，畫面幀號與 UI 一致。
+- 目前實作與證據：尚未實作；P07。
+
+### R08 測試資料產生器（必備）
+
+- 使用者、觸發與前置：實驗操作者指定原始來源資料夾、輸出資料夾與種子。
+- 主流程：`python -m experiments.generate_test --input … --output … --seed 42`；依原始來源分組（調參／測試），每來源產生正常、刪 5／15／30、凍結 15／30／60 共 7 版；刪除 `[k,k+n)` → 接點 `k`、總幀 `N−n`；凍結把 `[k,k+n)` 改成原第 `k` 幀；預留前後活動區；同參數重新編碼；答案另存 JSON；manifest 記種子、來源、版本、FPS、影格數、篩選理由；生成後重新解碼驗證。另提供帶可見幀號的 25、30、29.97 FPS 播放器驗收片產生功能。
+- 替代與失敗流程：無法選位者不生成並記原因；全靜止來源保留正常版，靜態修改版列低可辨識度。
+- 可觀察結果：同種子重跑得到相同標註；重新解碼的影格數、接點與區間與答案一致。
+- 目前實作與證據：尚未實作；P04。
+
+### R09 小規模批次評估與調參（必備）
+
+- 使用者、觸發與前置：已有產生的資料集與分組。
+- 主流程：`python -m experiments.evaluate --dataset … --split test --output …`，與網頁共用 `analyze_video` 與 `config.py`；刪幀接點差 ≤ 3 幀、凍結 IoU ≥ 0.5 確定性一對一配對；分事件類型及修改長度計 TP／FP／FN、Precision、Recall、F1（分母 0 標 `N/A`）；另列接點平均絕對誤差、凍結起迄誤差與 IoU、正常影片誤報比例、證據不足比例、處理 FPS、兩種光流耗時、硬體與解析度；比較 diff、SSIM、Farneback、RAFT 單特徵基準與兩組主規則。門檻只在調參組決定並固定，記錄最終值。
+- 替代與失敗流程：證據不足不算正確；執行失敗另列，不剔除；報表只寫入指定輸出資料夾。
+- 可觀察結果：同資料與種子重跑，指標檔內容相同。
+- 目前實作與證據：尚未實作；P08。
+
+### R10 安裝、模型準備與跨平台交付（必備）
+
+- 使用者、觸發與前置：新環境（Windows、macOS、Linux）。
+- 主流程：`python -m venv .venv` → 依平台安裝固定版本 PyTorch／TorchVision（CPU 或 CUDA，指令在 README）→ `python -m pip install -r requirements.txt` → `python -m scripts.prepare_model` → `python app.py`。README 依核准結構撰寫。環境檢查工具確認 FFmpeg／ffprobe。
+- 替代與失敗流程：缺 FFmpeg、缺權重時顯示繁中指令，不臨時下載；未實測的平台標「未實測」。
+- 可觀察結果：新環境依 README 一次準備後，斷網可開啟網頁並完成一次分析與一次取消。
+- 目前實作與證據：尚未實作；P01、P09。
+
+## 4. 技術選型、系統架構與專案規則
+
+| 層／模組 | 現況與版本 | 目標與版本約束 | 理由、替代方案與代價 | 目錄與規則 ID |
+| --- | --- | --- | --- | --- |
+| 執行環境 | 無 | Python 3.11、`venv`；依賴以 `==` 固定於 `requirements.txt`，開發工具於 `requirements-dev.txt`，PyTorch 指令列 README（D05） | 替代：pip-tools 雜湊鎖檔；跨平台與 PyTorch 雜湊成本高 | 根目錄；PY、CORE-07 |
+| Web 後端 | 無 | Flask（應用工廠 `create_app`）、Jinja；內建伺服器本機 `127.0.0.1`、`threaded=True`（D08、ADR-001） | 替代：Waitress 會緩衝串流；不需 Redis／Celery | `app.py`、`jobs.py`；FLASK、API、LOCAL-02 |
+| 分析核心 | 無 | PyAV＋FFmpeg、OpenCV（單一套件，預設 `opencv-python-headless`）、NumPy、scikit-image、PyTorch／TorchVision `raft_small` | 計畫書指定；核心不引用 Flask | `detectors/`；PY、TEST |
+| 前端 | 無 | 原生 JS（ES module）、CSS、Chart.js 隨附於 `static/vendor/`；Biome 檢查（D07） | 替代：ESLint＋Prettier 需 npm 專案 | `templates/`、`static/`；WEB、JS |
+| 實驗工具 | 無 | `experiments/generate_test.py`、`evaluate.py`，標準庫 CSV／JSON | 與網頁共用分析核心與設定 | `experiments/`；PY |
+| 測試 | 無 | pytest（含 Flask test client）、`node --test`（CT-001 消費端）、人工驗收腳本（D04、D11） | 替代：Playwright；成本約多 1～2 天 | `tests/`；TEST、LOCAL-01 |
+| 品質 | 無 | Ruff（lint＋format）、Biome、`docs/ai/quality.py`；不做型別檢查（PY-04 例外） | D06、D10 | 根目錄；LOCAL-01、LOCAL-03 |
+
+### 架構與資料流
+
+```
+瀏覽器（index.html＋app.js／player.js／charts.js／ndjson.js，保留原始 File）
+   │ 同源 fetch（octet-stream 上傳；NDJSON 回應）
+Flask 程序（app.py：路由、同源檢查、no-store；jobs.py：單一任務登錄、暫存目錄、心跳、取消）
+   │ multiprocessing spawn；取消 Event＋有界 Queue（進度／數值）
+分析子程序（detectors.analyzer.analyze_video → video → features → flow → events）
+```
+
+- 依賴方向：`app.py → jobs.py → detectors/*`；`detectors/` 不引用 Flask；`experiments/` 只引用 `detectors/` 與 `config.py`。
+- 失敗模式：模型缺失 → `MODEL_NOT_READY`（503）；CUDA 失敗 → CPU 重算；子程序卡在原生推論 → 寬限後終止；清理失敗 → 重試並回 `500`／`error`。
+- 目錄依計畫書 §3.2，另加 `pyproject.toml`、`requirements-dev.txt`、`biome.json`、`LICENSE`、`THIRD_PARTY_NOTICES`、`scripts/check_env.py`、`static/js/ndjson.js`、`tests/js/`、`tests/manual/frontend_checklist.md`；`detectors/`、`scripts/`、`experiments/` 為套件（含 `__init__.py`）以支援 `python -m`。
+- 核心函式邊界依計畫書 §6.1（`probe_video`、`iter_frames`、`compute_shared`、`compute_farneback`、`compute_raft`、`detect_events`、`analyze_video`），實作時加入完整型別與資料結構。
+- 重大決策：[ADR-001](decisions/ADR-001.md) 本機單一 Flask＋spawn 子程序＋NDJSON；[ADR-002](decisions/ADR-002.md) 範圍分兩層。
+- 有效規則見 [RULES.md](RULES.md)：CORE、GIT、TEST、PY（PY-04 例外）、FLASK（FLASK-04 例外）、API、JS、WEB（WEB-03 精簡版）、LOCAL-01～LOCAL-03。
+
+## 5. 畫面與介面契約
+
+### 畫面
+
+單一頁面依狀態切換：選檔 → 預覽 → 分析中（上傳中、驗證中、模型準備中、逐幀分析中、整理結果中、清理中、取消中；上傳與分析進度分開；未知進度用不定進度條；顯示已完成對數、預估總對數、經過時間、RAFT 裝置）→ 結果（第 3 章 R07）或錯誤（明確原因＋重新選擇）。不導向需要伺服器重新讀檔的結果網址。無障礙依 WEB-03 精簡版（N04）；只驗收桌面寬度。
+
+### API
+
+| 方法與路徑 | 用途 | 成功回應 | 錯誤 |
+| --- | --- | --- | --- |
+| `GET /` | 頁面與靜態資源 | HTML | — |
+| `POST /api/jobs` | 保留工作、檢查模型與裝置 | `201`：`job_id`（不可預測隨機值）、`device`、限制 | `409` 忙碌；`503` `MODEL_NOT_READY` |
+| `POST /api/jobs/{id}/analyze` | 上傳單一影片並串流進度與結果 | `200 application/x-ndjson`，每行一個 JSON，最後恰好一筆終止事件 | `400/404/409/413/415/422/503`＋`{"code","message"}` |
+| `DELETE /api/jobs/{id}` | 取消並清理 | `202` 清理中；`204` 已清理 | `500` 清理失敗；未知 ID 顯示無法確認 |
+
+- 只允許同源請求（檢查 `Origin`／`Sec-Fetch-Site`，跨源拒絕）；串流與頁面 `Cache-Control: no-store`；不提供查詢舊結果、下載影片或伺服器截圖的 API。
+- NDJSON 事件：`progress`（`stage`、`completed_pairs`、`total_pairs`、`elapsed_s`、`device`）、心跳、`result`（`data`）、`cancelled`、`error`（`code`、`message`）。`result.data` 欄位：`status`、`video`（`width, height, fps, frame_count, duration_s, pts_s`）、`shared`（`diff`、`ssim`、門檻序列、`freeze_events`）、`methods.farneback`／`methods.raft_small`（`device, motion, thresholds, deletion_events, flow_elapsed_s, flow_pairs_per_second`）、`timing`（`total_analysis_s, model_load_s, preprocessing_s, analysis_fps`）、`warnings`。事件元素格式依計畫書 §5.2 範例。無法計算的門檻用 `null` 並附原因。
+- 列舉值小寫蛇形；錯誤 `code` 大寫蛇形（API-08、API-02 已依計畫書指定）。
+
+### 契約 CT-001
+
+| 項目 | 內容 |
+| --- | --- |
+| 契約版本與路徑 | V1，[contracts/CT-001.json](contracts/CT-001.json) |
+| 消費端 | `static/js/ndjson.js`（NDJSON 逐行解析、事件驗證、終止判定），測試入口 `node --test tests/js/` |
+| 提供端 | Flask 真實路由與序列化，測試入口 `python -m pytest tests/contracts` |
+| 正例 | 進度後接成功結果；取消事件；錯誤事件；保留任務成功 |
+| 反例 | 缺少終止事件視為失敗；忙碌 409；結果含 `NaN` 須被拒絕；欄位改名（`deletion_events` → `deletions`）須被抓到 |
+| 相容政策 | 允許新增欄位；移除或改名必填欄位、改變列舉值為破壞性變更，需 CR |
+
+## 6. 資料設計
+
+不使用資料庫（計畫書明確排除）。資料生命週期：上傳影片只存在作業系統暫存區下本應用專屬的任務子目錄，處理完成、取消、失敗或斷線即刪除；分析數值只在記憶體，送出 `result` 後釋放；前端結果只存在目前頁面記憶體，重新整理即遺失，不寫任何瀏覽器持久儲存。模型權重是可重用應用資源，存於 TorchVision 快取（`prepare_model` 記錄來源與版本），不是任務資料。實驗資料只存在操作者指定的資料夾（預設 `datasets/`、`experiments/output/`，皆不進版本控制），不得蒐集網頁上傳內容。非預期斷電時不保證當下清除，下次啟動只清除本應用已失效的任務目錄。
+
+## 7. 非功能需求與安全
+
+### N01 CPU 最低基準與 CUDA 自動使用
+
+無獨立顯卡必須可完成分析；`torch.cuda.is_available()` 為真時 RAFT 使用 CUDA。量測：分別在 CPU 與（如有）NVIDIA 環境執行，記錄實際裝置與 `flow_pairs_per_second`；未實測環境標「未實測」。
+
+### N02 本機安全邊界與隱私
+
+只綁定 `127.0.0.1`、關閉除錯與自動重載、同源檢查、`job_id` 不可預測且不接受路徑、上傳分塊累計大小上限 200 MiB、`no-store`；日誌不得寫入完整結果、使用者檔名、影像或請求內容（CORE-04、CORE-08；ASVS L1 適用項：輸入驗證、檔案上傳限制、錯誤不洩漏堆疊。未涵蓋：身分驗證、工作階段管理，因無帳號）。
+
+### N03 取消與清理時限（LOCAL-02）
+
+按下取消 2 秒內 UI 顯示「取消中」；寬限 5 秒；10 秒內 `204`；心跳 5 秒、連續 3 次失敗視為斷線；保留後 60 秒未上傳即釋放。量測：在 CPU RAFT 推論中取消並計時，確認暫存目錄已清空。
+
+### N04 無障礙（WEB-03 精簡版）
+
+語意化 HTML、標籤、焦點可見、鍵盤可完成選檔→分析→播放→逐幀（空白鍵、方向鍵）、狀態不只靠顏色、錯誤可讀；只驗收桌面寬度。
+
+### N05 繁體中文
+
+介面、錯誤訊息、安裝與操作說明使用繁體中文；程式識別字、檔名、API 欄位使用英文。量測：P09 逐一檢查畫面與錯誤碼對照表。
+
+### N06 效能量測（不承諾即時）
+
+單調時鐘分開量測前處理、模型載入、兩種光流與整體；CUDA 計時前後同步；`flow_pairs_per_second = (N−1)/flow_elapsed_s`、`analysis_fps = N/total_analysis_s`。在展示機實測後估算等待時間（120 秒 30 FPS 共 3,599 對）。
+
+### N07 離線執行
+
+權重與前端資源準備完成後，斷網可開啟網頁、跑兩種方法並顯示圖表；正常分析不連 CDN。
+
+### N08 程式品質與依賴安全（LOCAL-01、LOCAL-03）
+
+合併前品質關卡全數通過；交付前 `pip-audit` 與第三方授權清單核對。
+
+## 8. 實作路線、依賴與追溯
+
+實作順序：P01 → P02 → P03 → P04 → P05 → P06 → P07 → P08 → P09（建議日期：P01 12/22、P02 12/22～23、P03 12/23、P04 12/24、P05 12/24～25、P06 12/26～27、P07 12/27～29、P08 12/29～30、P09 12/31～1/1）。預設單一 AI；2 人小組可人工平行的候選：P04 與 P02／P03（共用前置：P01 目錄與依賴），P07 與 P05／P08（共用前置：CT-001 與 `result` 結構）。提案不代表已授權，實際分工由對應階段表格同步。延伸層 E1～E4 不排入階段。
+
+| 需求 | 階段與前置 | 實作步驟／任務 | 產出 | 測試與驗收 | 證據 |
+| --- | --- | --- | --- | --- | --- |
+| R10 | [P01](phases/P01.md)；無 | P01-T01、P01-T02、P01-T03、P01-T04、P01-T06 建立骨架、依賴、環境檢查、Biome、README 骨架 | 目錄、`pyproject.toml`、`requirements*.txt`、`scripts/check_env.py`、`biome.json`、README、LICENSE | P01-AC01、P01-AC02 套件可匯入、缺 FFmpeg 有提示 | 未測 |
+| N08 | [P01](phases/P01.md)；無 | P01-T05 建立 `quality.json` 並執行關卡 | `docs/ai/quality.json` | P01-AC03、P01-AC04 關卡通過、格式錯誤會失敗且忽略規則正確 | 未測 |
+| R02 | [P02](phases/P02.md)；P01 | P02-T01、P02-T02、P02-T03 權重準備、雙光流、速度量測 | `scripts/prepare_model.py`、`detectors/flow.py`、`scripts/benchmark_flow.py` | P02-AC01、P02-AC02、P02-AC03、P02-AC04 離線推論、缺權重、位移正確、裝置回退 | 未測 |
+| N01 | [P02](phases/P02.md)；P01 | P02-T02 裝置選擇與 CPU 回退 | `detectors/flow.py` | P02-AC01、P02-AC04 CPU 完成、CUDA 失敗回退 | 未測 |
+| R01 | [P03](phases/P03.md)；P01 | P03-T01、P03-T02、P03-T03 探測驗證、解碼時間軸、錯誤碼 | `detectors/video.py`、`detectors/errors.py` | P03-AC01、P03-AC02、P03-AC03 時間軸、拒絕條件、縮放 | 未測 |
+| R08 | [P04](phases/P04.md)；P03 | P04-T01、P04-T02、P04-T03、P04-T04 產生器、分組、重解碼驗證、幀號片 | `experiments/generate_test.py`、`experiments/frame_clips.py` | P04-AC01、P04-AC02、P04-AC03 標註正確、可重現、答案隔離 | 未測 |
+| R02 | [P05](phases/P05.md)；P02、P03 | P05-T02、P05-T03 刪幀判定與分析串接 | `detectors/events.py`、`detectors/analyzer.py` | P05-AC01、P05-AC04、P05-AC05 尖峰與合併、真實 CPU 端到端、方法失敗 | 未測 |
+| R03 | [P05](phases/P05.md)；P03 | P05-T01、P05-T02 共用特徵與凍結判定 | `detectors/features.py`、`detectors/events.py` | P05-AC02、P05-AC03 凍結長度與片尾、活動不足 | 未測 |
+| R04 | [P05](phases/P05.md)；P02、P03 | P05-T02、P05-T03、P05-T04 狀態判定、JSON 安全、CLI | `detectors/analyzer.py`、`config.py` | P05-AC03、P05-AC04、P05-AC05 證據不足、結構完整、失敗與取消 | 未測 |
+| R05 | [P06](phases/P06.md)；P05 | P06-T02、P06-T03 路由、串流與 CT-001 | `app.py`、`static/js/ndjson.js`、`tests/contracts/`、`tests/js/` | P06-AC01、P06-AC02、P06-AC04 串流成功、錯誤碼、契約雙方 | 未測 |
+| R06 | [P06](phases/P06.md)；P05 | P06-T01、P06-T04 任務管理、取消清理、時限常數 | `jobs.py`、`config.py` | P06-AC01、P06-AC03、P06-AC05 成功清理、取消時限、斷線與啟動清理 | 未測 |
+| N02 | [P06](phases/P06.md)；P05 | P06-T02 同源、no-store、上傳限制、日誌 | `app.py` | P06-AC01、P06-AC02、P06-AC05 結果前刪檔、跨源拒絕與超限、斷線清理 | 未測 |
+| N03 | [P06](phases/P06.md)；P05 | P06-T01、P06-T04 心跳與 LOCAL-02 常數及計時測試 | `config.py`、`jobs.py` | P06-AC03、P06-AC05 取消時限、心跳失敗清理 | 未測 |
+| R01 | [P07](phases/P07.md)；P06 | P07-T01 選檔、拖曳、預覽與前端檢查 | `templates/index.html`、`static/js/app.js` | P07-AC01、P07-AC07 預覽、超限與無法播放提示 | 未測 |
+| R04 | [P07](phases/P07.md)；P06 | P07-T02、P07-T03 狀態顯示、失敗呈現與回看 | `static/js/app.js` | P07-AC03、P07-AC05 狀態文字、失敗不顯示未發現異常 | 未測 |
+| R06 | [P07](phases/P07.md)；P06 | P07-T01、P07-T02 前端取消、不持久化與本機回看 | `static/js/app.js` | P07-AC03、P07-AC04 刪檔後仍可回看、各時點取消與重整無結果 | 未測 |
+| R07 | [P07](phases/P07.md)；P06 | P07-T02、P07-T03、P07-T05 結果、播放器、人工驗收腳本 | `static/js/player.js`、`static/js/charts.js`、`tests/manual/frontend_checklist.md` | P07-AC02、P07-AC03、P07-AC08 逐幀幀號、跳轉重播與截圖、快速操作 | 未測 |
+| N04 | [P07](phases/P07.md)；P06 | P07-T04 無障礙精簡版 | `templates/index.html`、`static/css/style.css` | P07-AC06、P07-AC07 鍵盤主流程、非顏色狀態、錯誤可讀 | 未測 |
+| R09 | [P08](phases/P08.md)；P04、P05 | P08-T01、P08-T02、P08-T03 評估器、調參、比較輸出 | `experiments/evaluate.py`、`config.py` 最終值 | P08-AC01、P08-AC02、P08-AC03 可重現、N/A 與失敗、實測結果 | 未測 |
+| N06 | [P08](phases/P08.md)；P04、P05 | P08-T01 耗時與 FPS 統計 | 評估報表 | P08-AC02、P08-AC03 失敗耗時排除、分方法耗時 | 未測 |
+| R10 | [P09](phases/P09.md)；P08 | P09-T01、P09-T02、P09-T04 README、跨平台實測、展示準備 | README、展示錄影 | P09-AC01、P09-AC02 新環境離線分析、未實測標示 | 未測 |
+| N05 | [P09](phases/P09.md)；P07 | P09-T05 端到端回歸與繁中檢查 | 驗收紀錄 | P09-AC03、P09-AC04 全清單通過、錯誤訊息繁中 | 未測 |
+| N07 | [P09](phases/P09.md)；P02、P07 | P09-T02 斷網實測 | 驗收紀錄 | P09-AC01、P09-AC05 斷網分析、無外部請求 | 未測 |
+| N08 | [P09](phases/P09.md)；P01 | P09-T03、P09-T05 pip-audit、授權清單與關卡重跑 | `THIRD_PARTY_NOTICES`、稽核結果 | P09-AC02、P09-AC03 漏洞與授權處理、關卡全通過 | 未測 |
+
+## 9. 測試與整體驗收
+
+### 測試層次
+
+- 單元（pytest）：`detectors/` 的時間軸、特徵、MAD、凍結、合併、狀態；合成數值序列精確驗證（TEST-02 測試先行）。
+- 整合（pytest＋Flask test client）：API、串流、取消、清理、錯誤碼；測試影片於執行時由程式產生到 `tmp_path`，不進版本控制（D12）。
+- 契約：CT-001 提供端 `python -m pytest tests/contracts`、消費端 `node --test tests/js/`。
+- 端到端真實 RAFT：至少一個不用模擬 RAFT 的 CPU 案例（P05-AC04、P09-AC01）。
+- 前端人工驗收：`tests/manual/frontend_checklist.md`，Chrome／Edge 以帶幀號測試片逐項勾選並截圖。
+
+### 必要品質關卡（LOCAL-01，P01-T05 建立後生效）
+
+| 檢查 | 工作目錄 | 指令 | 成功條件 |
+| --- | --- | --- | --- |
+| Python lint | `.` | `ruff check .` | 結束碼 0 |
+| Python 格式 | `.` | `ruff format --check .` | 結束碼 0 |
+| JS 檢查 | `.` | Biome 固定版本 `check static/js tests/js` | 結束碼 0 |
+| 後端測試 | `.` | `python -m pytest` | 結束碼 0 |
+| CT-001 消費端 | `.` | `node --test tests/js/` | 結束碼 0 |
+| CT-001 提供端 | `.` | `python -m pytest tests/contracts` | 結束碼 0 |
+
+本機執行 `python3 docs/ai/quality.py`；未啟用 CI。交付前另執行 LOCAL-03。
+
+### 整體驗收
+
+P09 納入計畫書 §8.1 全部驗收清單：真實雙光流、錯誤訊息、合成情境、兩方法不一致、播放器操作、各時點取消、無持久化、新環境離線。驗收人為組長；只有必要條件全通過、文件同步、組長明確簽收才結案。退回時階段標「需修改」並保留證據。
+
+## 10. 開發、部署與維護
+
+- 必要工具：Python 3.11、FFmpeg／ffprobe（PATH）、Git；開發另需 Node.js LTS（Biome 與 `node --test`）。版本實測後寫入 README。
+- 啟動：`python -m venv .venv` → 啟用 → 安裝 PyTorch／TorchVision → `python -m pip install -r requirements.txt`（開發加 `requirements-dev.txt`）→ `python -m scripts.prepare_model` → `python app.py`。
+- 環境變數：無必要環境變數；設定在 `config.py`。
+- 部署：不部署，只在本機執行（FLASK-04 例外）。CI：未納入，加入前另行核准。
+- 支援平台：Windows、macOS、Linux（預計支援）；實測狀態於 P09 逐一記錄。注意 Windows `spawn` 需 `if __name__ == "__main__"`、檔案鎖定需先關閉解碼器再刪檔、路徑大小寫與換行差異。
+- 維護交接：依 `AGENTS.md` 與 `docs/ai/STATUS.md`。
+
+## 11. 決策、風險與變更歷程
+
+| ID／日期 | 問題與選項 | 決定、理由與代價 | 影響需求／階段 | 確認依據 |
+| --- | --- | --- | --- | --- |
+| D01 2026-12-21 | 規則組選擇 | 採 CORE、GIT、TEST、PY、FLASK、API、JS、WEB | 全部／P01～P09 | 確認摘要、W0001 |
+| D02 2026-12-21 | 原案全範圍平移 vs 分兩層 | 依建議修改：分展示必備與延伸兩層，從 12/22 重排（[ADR-002](decisions/ADR-002.md)） | R07、R09／P07、P08 | 訪談、W0001 |
+| D03 2026-12-21 | 版本控制 | 訪談新增：Git、main＋短期功能分支、繁中 commit（GIT-02） | 全部 | 訪談、W0001 |
+| D04 2026-12-21 | 前端測試方式 | 訪談新增：後端 pytest 自動化＋前端人工驗收腳本；不用 Playwright | R07／P07、P09 | 訪談、W0001 |
+| D05 2026-12-21 | 依賴鎖定 | 訪談新增：`==` 固定、PyTorch 指令列 README、dev 分檔；不用 pip-tools | R10／P01 | 訪談、W0001 |
+| D06 2026-12-21 | 程式品質工具 | 訪談新增：Ruff；PY-04 例外不做型別檢查 | 全部 Python | 訪談、W0001 |
+| D07 2026-12-21 | JS lint | 訪談新增：Biome，不建 npm 專案 | P01、P06、P07 | 訪談、W0001 |
+| D08 2026-12-21 | 伺服器與架構 | 計畫書指定架構（[ADR-001](decisions/ADR-001.md)）；FLASK-04 例外沿用內建伺服器 | R05、R06／P06 | 訪談、W0001 |
+| D09 2026-12-21 | 無障礙 | 訪談新增：WEB-03 精簡版 | N04／P07 | 訪談、W0001 |
+| D10 2026-12-21 | 補充建議 | 採用 LOCAL-01 品質關卡、LOCAL-02 時限數值、LOCAL-03 漏洞與授權 | N03、N08／P01、P06、P09 | 訪談、W0001 |
+| D11 2026-12-21 | 契約消費端測試 | 訪談新增：`node --test` 驗證 `static/js/ndjson.js` | R05／P06 | 訪談、W0001 |
+| D12 2026-12-21 | 影片版本控制 | 訪談新增：所有影片不入庫，測試時即時產生 | R08／P01、P03、P04 | 訪談、W0001 |
+| D13 2026-12-21 | 專案授權 | 訪談新增：MIT＋THIRD_PARTY_NOTICES | R10／P01、P09 | 訪談、W0001 |
+| D14 2026-12-21 | README 結構與平台 | 核心六章＋資料生命週期、模型來源與授權、已知限制；支援 Windows／macOS／Linux，Chrome／Edge 驗收 | R10／P01、P09 | 訪談、W0001 |
+| D15 2026-12-21 | 驗收人與模式 | 2 人小組、組長簽收、Standard 模式、預設單一 AI | 全部 | 訪談、W0001 |
+
+### 風險
+
+| 風險 | 影響 | 緩解 | 觸發條件 |
+| --- | --- | --- | --- |
+| 時程緊（約 11 天含跨年） | 延誤展示 | 兩層範圍；P02 優先驗證 RAFT；人工平行 | 任一階段延誤超過 1 天 |
+| CPU RAFT 速度慢 | 展示等待過長 | 先短片驗收；展示時可預先分析並標示 | P02 實測每秒對數過低 |
+| 瀏覽器無法精確逐幀 | R07 驗收失敗 | 明示限制；延伸 E1 | P07-AC02 失敗 |
+| Windows spawn／檔案鎖 | 清理失敗 | 先關閉資源再刪；P09 實測 | Windows 實測失敗 |
+| 缺少授權原始影片 | P08 無法評估 | 盡早拍攝或取得授權片 | P04 完成時仍無來源 |
+
+### 待決問題
+
+| 問題 | 責任人 | 最晚決定 | 阻塞階段 |
+| --- | --- | --- | --- |
+| 組員名單與分工 | 組長 | 12/22 | 不阻塞（影響 LICENSE 著作權人與簡報） |
+| 展示機規格（CPU、是否有 NVIDIA） | 組長 | 12/23 | 不阻塞；影響 N01 實測範圍 |
+| 評估用原始影片來源（自有或授權，約 10～15 部） | 組長 | 12/26 | P08 |
+
+### 規格演進與實作證據
+
+- W0001：依「整合後 計畫書.md」v1.1 與 2026-12-21 訪談建立 V1 規格：R01～R10、N01～N08，決策 D01～D15，ADR-001、ADR-002、CT-001；範圍分必備與延伸兩層；無既有實作基線。

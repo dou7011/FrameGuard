@@ -1,0 +1,38 @@
+# 作業系統
+.DS_Store
+Thumbs.db
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+build/
+dist/
+
+# Node（僅開發工具快取，不建立 npm 專案）
+node_modules/
+
+# 編輯器
+.vscode/
+.idea/
+
+# 實驗資料與輸出（不進版本控制）
+datasets/
+experiments/output/
+
+# 影片：所有影片皆不進版本控制，測試時即時產生
+*.mp4
+*.mov
+*.mkv
+*.avi
+*.webm
+*.m4v
+
+# 模型權重與快取
+*.pth
+*.pt
+models/

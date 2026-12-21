@@ -1,0 +1,82 @@
+{
+  "id": "CT-001",
+  "version": "V1",
+  "consumer": "前端 NDJSON 解析與狀態判定（static/js/ndjson.js）",
+  "provider": "Flask 本機任務 API（app.py）",
+  "compatibility": "允許新增欄位；移除或改名必填欄位、改變列舉值或錯誤 code 為破壞性變更，需 CR",
+  "cases": [
+    {
+      "name": "保留任務成功",
+      "given": "沒有進行中的任務，模型權重已準備",
+      "request": {"method": "POST", "path": "/api/jobs"},
+      "response": {"status": 201, "body": {"job_id": "<不可預測隨機字串>", "device": "cpu"}},
+      "expect": "job_id 為非空字串且不含路徑分隔字元；device 為 cpu 或 cuda"
+    },
+    {
+      "name": "忙碌時拒絕保留",
+      "given": "已有一個保留或分析中的任務",
+      "request": {"method": "POST", "path": "/api/jobs"},
+      "response": {"status": 409, "body": {"code": "JOB_BUSY", "message": "<繁體中文說明>"}},
+      "expect": "客戶端顯示忙碌原因，不開始上傳"
+    },
+    {
+      "name": "進度後接成功結果",
+      "given": "已保留任務，上傳執行時產生的合成 CFR H.264 短片",
+      "request": {"method": "POST", "path": "/api/jobs/{job_id}/analyze", "headers": {"Content-Type": "application/octet-stream"}},
+      "response": {
+        "status": 200,
+        "headers": {"Content-Type": "application/x-ndjson", "Cache-Control": "no-store"},
+        "lines": [
+          {"type": "progress", "stage": "analysis", "completed_pairs": 1, "total_pairs": 16, "elapsed_s": 0.5, "device": "cpu"},
+          {"type": "result", "data": {
+            "status": "none_detected",
+            "video": {"width": 320, "height": 180, "fps": 30.0, "frame_count": 17, "duration_s": 0.5667, "pts_s": ["<17 個遞增數值>"]},
+            "shared": {"diff": ["<16 個數值>"], "ssim": ["<16 個數值>"], "thresholds": {}, "freeze_events": []},
+            "methods": {
+              "farneback": {"device": "cpu", "motion": ["<16 個數值>"], "thresholds": {}, "deletion_events": [], "flow_elapsed_s": 0.1, "flow_pairs_per_second": 160.0},
+              "raft_small": {"device": "cpu", "motion": ["<16 個數值>"], "thresholds": {}, "deletion_events": [], "flow_elapsed_s": 2.0, "flow_pairs_per_second": 8.0}
+            },
+            "timing": {"total_analysis_s": 3.0, "model_load_s": 0.5, "preprocessing_s": 0.1, "analysis_fps": 5.67},
+            "warnings": []
+          }}
+        ]
+      },
+      "expect": "恰好一筆終止事件且為最後一行；status 為 suspected、none_detected、insufficient_evidence 之一；pts_s 長度為 frame_count，diff、ssim、各 motion 長度為 frame_count−1；數值不得為 NaN 或 Infinity，無法計算的門檻為 null；不含本機路徑；允許新增欄位"
+    },
+    {
+      "name": "取消事件",
+      "given": "分析中收到 DELETE /api/jobs/{job_id}",
+      "request": {"method": "POST", "path": "/api/jobs/{job_id}/analyze"},
+      "response": {"status": 200, "lines": [{"type": "progress", "stage": "analysis", "completed_pairs": 3, "total_pairs": 16, "elapsed_s": 1.0, "device": "cpu"}, {"type": "cancelled"}]},
+      "expect": "客戶端停止讀取並以 DELETE 的 204 確認清理，不顯示結果"
+    },
+    {
+      "name": "串流中錯誤",
+      "given": "模型權重於串流開始後無法載入",
+      "request": {"method": "POST", "path": "/api/jobs/{job_id}/analyze"},
+      "response": {"status": 200, "lines": [{"type": "error", "code": "MODEL_NOT_READY", "message": "找不到 RAFT 權重，請先執行模型準備程式。"}]},
+      "expect": "客戶端顯示「分析未完成」與 message，不顯示「未發現明顯異常」"
+    },
+    {
+      "name": "缺少終止事件",
+      "given": "串流在 progress 後中斷",
+      "request": {"method": "POST", "path": "/api/jobs/{job_id}/analyze"},
+      "response": {"status": 200, "lines": [{"type": "progress", "stage": "analysis", "completed_pairs": 8, "total_pairs": 16, "elapsed_s": 2.0, "device": "cpu"}]},
+      "expect": "消費端判定為失敗，不能以進度推定成功"
+    },
+    {
+      "name": "檔案超過上限",
+      "given": "已保留任務，上傳超過 209,715,200 bytes",
+      "request": {"method": "POST", "path": "/api/jobs/{job_id}/analyze", "headers": {"Content-Type": "application/octet-stream"}},
+      "response": {"status": 413, "body": {"code": "FILE_TOO_LARGE", "message": "<繁體中文說明>"}},
+      "expect": "串流前錯誤以 HTTP 狀態碼與 code／message 回應；客戶端顯示原因與重新選擇入口"
+    },
+    {
+      "name": "必填欄位改名負例",
+      "given": "提供端把 deletion_events 改名為 deletions",
+      "request": {"method": "POST", "path": "/api/jobs/{job_id}/analyze"},
+      "response": {"status": 200, "lines": [{"type": "result", "data": {"methods": {"farneback": {"deletions": []}}}}]},
+      "expect": "提供端與消費端測試皆須判定失敗，證明破壞性變更會被抓到"
+    }
+  ]
+}
