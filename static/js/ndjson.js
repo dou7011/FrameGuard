@@ -1,3 +1,5 @@
+import { Device, EventKind, Method, Stage, Status } from "./contract.js";
+
 export const ClientErrorCode = Object.freeze({
 	STREAM_INCOMPLETE: "STREAM_INCOMPLETE",
 	INVALID_RESPONSE: "INVALID_RESPONSE",
@@ -10,21 +12,9 @@ const MESSAGES = Object.freeze({
 	NETWORK_ERROR: "無法連線到 FrameGuard，請確認程式仍在執行後再試。",
 });
 
-const STAGES = new Set([
-	"validating",
-	"preparing_model",
-	"analysis",
-	"summarizing",
-	"cleaning",
-]);
-const STATUSES = new Set([
-	"suspected",
-	"none_detected",
-	"insufficient_evidence",
-]);
-const DEVICES = new Set(["cpu", "cuda"]);
-const METHODS = ["farneback", "raft_small"];
-const VALIDATING_STAGE = "validating";
+const STAGES = new Set(Object.values(Stage));
+const STATUSES = new Set(Object.values(Status));
+const DEVICES = new Set(Object.values(Device));
 
 export const EventType = Object.freeze({
 	PROGRESS: "progress",
@@ -99,25 +89,55 @@ function isIncreasing(values) {
 	);
 }
 
-function isInterval(event) {
+function isEvidence(item) {
+	return (
+		isObject(item) &&
+		isText(item.feature) &&
+		isOptionalNumber(item.value) &&
+		isOptionalNumber(item.threshold) &&
+		typeof item.hit === "boolean"
+	);
+}
+
+function isEvent(event, kind) {
 	return (
 		isObject(event) &&
+		event.kind === kind &&
 		isDuration(event.start_s) &&
 		isDuration(event.end_s) &&
-		event.end_s >= event.start_s
+		event.end_s >= event.start_s &&
+		isText(event.reason) &&
+		Array.isArray(event.evidence) &&
+		event.evidence.every(isEvidence)
 	);
 }
 
 function isDeletion(event) {
-	return isInterval(event) && isCount(event.frame);
+	return isEvent(event, EventKind.DELETION) && isCount(event.frame);
 }
 
-function isFreeze(event) {
+function isInterval(event, kind) {
 	return (
-		isInterval(event) &&
+		isEvent(event, kind) &&
 		isCount(event.start_frame) &&
 		isCount(event.end_frame_exclusive)
 	);
+}
+
+function isFreeze(event) {
+	return isInterval(event, EventKind.FREEZE);
+}
+
+function isUndetermined(event) {
+	return isInterval(event, EventKind.UNDETERMINED);
+}
+
+function isListOf(value, isItem) {
+	return Array.isArray(value) && value.every(isItem);
+}
+
+function isOptionalListOf(value, isItem) {
+	return value === undefined || isListOf(value, isItem);
 }
 
 function validateError({ code, message }) {
@@ -129,7 +149,7 @@ function validateProgress(event) {
 	ensureValid(STAGES.has(event.stage) && DEVICES.has(event.device));
 	ensureValid(isCount(event.completed_pairs) && isDuration(event.elapsed_s));
 	const isTotalUnknown =
-		event.stage === VALIDATING_STAGE && event.total_pairs === null;
+		event.stage === Stage.VALIDATING && event.total_pairs === null;
 	ensureValid(isTotalUnknown || isCount(event.total_pairs));
 }
 
@@ -149,10 +169,8 @@ function validateMethod(method, pairCount) {
 	ensureValid(
 		isSeries(method.motion, pairCount) && isObject(method.thresholds),
 	);
-	ensureValid(
-		Array.isArray(method.deletion_events) &&
-			method.deletion_events.every(isDeletion),
-	);
+	ensureValid(isListOf(method.deletion_events, isDeletion));
+	ensureValid(isOptionalListOf(method.boundary_candidates, isDeletion));
 	ensureValid(isDuration(method.flow_elapsed_s));
 	ensureValid(isOptionalNumber(method.flow_pairs_per_second));
 }
@@ -167,12 +185,11 @@ function validateResult({ data }) {
 	ensureValid(
 		isSeries(shared.diff, pairCount) && isSeries(shared.ssim, pairCount),
 	);
-	ensureValid(
-		Array.isArray(shared.freeze_events) && shared.freeze_events.every(isFreeze),
-	);
+	ensureValid(isListOf(shared.freeze_events, isFreeze));
+	ensureValid(isOptionalListOf(shared.undetermined_intervals, isUndetermined));
 
 	ensureValid(isObject(methods));
-	for (const name of METHODS) {
+	for (const name of Object.values(Method)) {
 		validateMethod(methods[name], pairCount);
 	}
 
@@ -181,7 +198,7 @@ function validateResult({ data }) {
 		ensureValid(isDuration(timing[key]));
 	}
 	ensureValid(isOptionalNumber(timing.analysis_fps));
-	ensureValid(Array.isArray(data.warnings) && data.warnings.every(isText));
+	ensureValid(isListOf(data.warnings, isText));
 }
 
 function parseJson(text) {

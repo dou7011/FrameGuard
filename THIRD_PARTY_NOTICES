@@ -1,3 +1,16 @@
 # 第三方元件與授權
 
-待 P09 核對所有隨附元件、前端資源與 RAFT Small 權重。
+RAFT Small 權重與 Python 依賴待 P09 核對後補上。
+
+## Chart.js 4.6.3
+
+- 用途：網頁曲線圖
+- 檔案：`static/vendor/chart.js/chart.umd.min.js`，未修改
+- 來源：https://registry.npmjs.org/chart.js/-/chart.js-4.6.3.tgz
+- 授權：MIT，全文見 `static/vendor/chart.js/LICENSE.md`
+
+## @kurkle/color 0.6.6
+
+- 用途：Chart.js 的顏色處理，已包含在上述檔案內
+- 來源：https://github.com/kurkle/color
+- 授權：MIT，全文見 `static/vendor/chart.js/LICENSE-kurkle-color`

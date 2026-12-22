@@ -1,0 +1,356 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { findCase } from "./contract.js";
+import { ChartDouble, installPage, settle } from "./dom_double.js";
+import { VideoDouble } from "./video_double.js";
+
+const JOB = findCase("保留任務成功").response.body;
+const RESULT = findCase("進度與心跳後接成功結果").response.lines.at(-1);
+const PROGRESS = {
+	type: "progress",
+	stage: "analysis",
+	completed_pairs: 3,
+	total_pairs: 16,
+	elapsed_s: 1,
+	device: "cpu",
+};
+const DELETION = {
+	kind: "deletion",
+	frame: 5,
+	start_s: 5 / 30,
+	end_s: 5 / 30,
+	evidence: [],
+	reason: "超過門檻",
+};
+const MAX_BYTES = 1024 * 1024;
+const encoder = new TextEncoder();
+let openedPages = 0;
+
+function makeFile(name, size = 1024) {
+	return new File([new Uint8Array(size)], name, { type: "video/mp4" });
+}
+
+function makeServer(context) {
+	const server = {
+		calls: [],
+		cleanup: () => new Response(null, { status: 204 }),
+	};
+	context.mock.method(globalThis, "fetch", async (url, options) => {
+		server.calls.push(`${options.method} ${url}`);
+		server.lastRequest = options;
+		if (options.method === "DELETE") {
+			return server.cleanup();
+		}
+		if (url === "/api/jobs") {
+			return Response.json(JOB, { status: 201 });
+		}
+		return new Response(
+			new ReadableStream({
+				start(controller) {
+					server.stream = controller;
+					options.signal.addEventListener("abort", () =>
+						controller.error(options.signal.reason),
+					);
+				},
+			}),
+			{ status: 200 },
+		);
+	});
+	server.send = async (event) => {
+		server.stream.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
+		await settle();
+	};
+	server.finish = async (event) => {
+		await server.send(event);
+		server.stream.close();
+		await settle();
+	};
+	server.count = (method) =>
+		server.calls.filter((call) => call.startsWith(method)).length;
+	return server;
+}
+
+async function openPage(context) {
+	const server = makeServer(context);
+	const page = installPage({ createVideo: () => new VideoDouble() });
+	page.body.dataset.maxUploadBytes = String(MAX_BYTES);
+	openedPages += 1;
+	await import(`../../static/js/app.js?page=${openedPages}`);
+	const byId = (id) => page.getElementById(id);
+	const video = byId("video");
+	const drop = (...files) => {
+		const event = new Event("drop");
+		event.dataTransfer = { files };
+		page.dispatchEvent(event);
+	};
+	const open = async (file) => {
+		drop(file);
+		video.finishLoading();
+		await settle();
+	};
+	const start = async () => {
+		byId("start").click();
+		await settle();
+	};
+	const showResult = async (change = () => {}) => {
+		await open(makeFile("a.mp4"));
+		await start();
+		const event = structuredClone(RESULT);
+		change(event.data);
+		await server.finish(event);
+	};
+	context.after(() => globalThis.window.dispatchEvent(new Event("pagehide")));
+	return { server, page, byId, video, drop, open, start, showResult };
+}
+
+test("載入新影片期間顯示載入中且不能開始分析", async (context) => {
+	const { server, byId, video, open, drop } = await openPage(context);
+	await open(makeFile("a.mp4"));
+
+	drop(makeFile("b.mp4"));
+
+	assert.equal(byId("start").isShown, false);
+	assert.match(byId("loading").textContent, /b\.mp4/);
+	byId("start").click();
+	await settle();
+	assert.equal(server.calls.length, 0);
+
+	video.finishLoading();
+	await settle();
+	assert.equal(byId("start").isShown, true);
+	assert.equal(byId("loading").textContent, "");
+	assert.match(byId("video-info").textContent, /b\.mp4/);
+});
+
+test("載入期間改選另一部影片時只顯示最後選的影片", async (context) => {
+	const { byId, video, drop } = await openPage(context);
+	drop(makeFile("a.mp4"));
+	drop(makeFile("b.mp4"));
+
+	video.finishLoading();
+	await settle();
+
+	assert.match(byId("video-info").textContent, /b\.mp4/);
+});
+
+test("結果頁改選影片期間操作進度條不會沿用舊的時間軸", async (context) => {
+	const { byId, drop, showResult } = await openPage(context);
+	await showResult();
+
+	drop(makeFile("b.mp4"));
+	byId("seek").value = "3";
+
+	assert.equal(byId("summary").isShown, false);
+	assert.doesNotThrow(() => {
+		byId("seek").dispatchEvent(new Event("input"));
+	});
+	await settle();
+});
+
+test("無法播放的影片說明原因並回到選檔", async (context) => {
+	const { server, page, byId, video, drop } = await openPage(context);
+	drop(makeFile("broken.mp4"));
+
+	video.dispatchEvent(new Event("error"));
+	await settle();
+
+	assert.match(byId("alert").textContent, /無法播放/);
+	assert.equal(byId("picker").isShown, true);
+	assert.equal(page.activeElement.id, "file-input");
+	assert.equal(server.calls.length, 0);
+});
+
+test("選檔畫面拒絕過大的檔案後焦點回到選檔", async (context) => {
+	const { server, page, byId, drop } = await openPage(context);
+
+	drop(makeFile("huge.mp4", MAX_BYTES + 1));
+
+	assert.match(byId("alert").textContent, /超過 1 MiB/);
+	assert.equal(page.activeElement.id, "file-input");
+	assert.equal(server.calls.length, 0);
+});
+
+for (const [name, files] of [
+	["過大的檔案", [makeFile("huge.mp4", MAX_BYTES + 1)]],
+	["多個檔案", [makeFile("a.mp4"), makeFile("b.mp4")]],
+]) {
+	test(`結果頁拖入${name}時只提示並保留結果`, async (context) => {
+		const { byId, video, drop, showResult } = await openPage(context);
+		await showResult();
+
+		drop(...files);
+
+		assert.match(byId("alert").textContent, /無法使用這個檔案/);
+		assert.equal(byId("summary").isShown, true);
+		assert.match(byId("summary-body").textContent, /未發現明顯異常/);
+		assert.notEqual(video.src, "");
+	});
+}
+
+test("分析成功時顯示結果且隱藏進度", async (context) => {
+	const { byId, showResult } = await openPage(context);
+
+	await showResult();
+
+	assert.match(byId("summary-body").textContent, /未發現明顯異常/);
+	assert.equal(byId("details").isShown, true);
+	assert.equal(byId("progress").isShown, false);
+	assert.equal(byId("alert").textContent, "");
+	assert.equal(ChartDouble.created.length, 3);
+});
+
+for (const [name, finish, message] of [
+	[
+		"收到錯誤事件",
+		(server) =>
+			server.finish({
+				type: "error",
+				code: "ANALYSIS_FAILED",
+				message: "光流計算失敗",
+			}),
+		/光流計算失敗/,
+	],
+	[
+		"串流提早結束",
+		async (server) => {
+			server.stream.close();
+			await settle();
+		},
+		/沒有收到完整結果/,
+	],
+	["伺服器自行中止", (server) => server.finish({ type: "cancelled" }), /中止/],
+]) {
+	test(`${name}時顯示分析未完成而非結論`, async (context) => {
+		const { server, byId, open, start } = await openPage(context);
+		await open(makeFile("a.mp4"));
+		await start();
+		await server.send(PROGRESS);
+
+		await finish(server);
+
+		const text = byId("alert").textContent;
+		assert.match(text, /分析未完成/);
+		assert.match(text, message);
+		assert.doesNotMatch(text, /已取消分析|無法確認/);
+		assert.equal(byId("details").isShown, false);
+		assert.equal(byId("summary-body").textContent, "");
+		assert.equal(byId("start").isShown, true);
+	});
+}
+
+test("失敗後無法確認清理時一併告知", async (context) => {
+	const { server, byId, open, start } = await openPage(context);
+	server.cleanup = () =>
+		Response.json(
+			{ code: "JOB_NOT_FOUND", message: "找不到" },
+			{ status: 404 },
+		);
+	await open(makeFile("a.mp4"));
+	await start();
+
+	server.stream.close();
+	await settle();
+
+	assert.match(byId("alert").textContent, /分析未完成/);
+	assert.match(byId("alert").textContent, /無法確認暫存影片已清除/);
+});
+
+test("使用者取消後可重新分析", async (context) => {
+	const { server, byId, open, start } = await openPage(context);
+	await open(makeFile("a.mp4"));
+	await start();
+	await server.send(PROGRESS);
+
+	byId("cancel").click();
+	byId("cancel").click();
+	assert.equal(byId("stage").textContent, "取消中");
+	await settle();
+
+	assert.match(byId("alert").textContent, /已取消分析/);
+	assert.equal(server.count("DELETE"), 1);
+	await start();
+	assert.equal(server.count("POST"), 4);
+});
+
+test("分析中不接受其他影片", async (context) => {
+	const { byId, open, start, drop } = await openPage(context);
+	await open(makeFile("a.mp4"));
+	await start();
+
+	drop(makeFile("b.mp4"));
+
+	assert.match(byId("alert").textContent, /正在分析/);
+	assert.match(byId("video-info").textContent, /a\.mp4/);
+});
+
+test("顯示結果時發生例外仍可重新操作", async (context) => {
+	const logged = context.mock.method(console, "error", () => {});
+	const { byId, open, start, server } = await openPage(context);
+	await open(makeFile("a.mp4"));
+	await start();
+	globalThis.Chart = undefined;
+
+	await server.finish(RESULT);
+
+	assert.match(byId("alert").textContent, /分析未完成/);
+	assert.equal(byId("start").isShown, true);
+	assert.equal(byId("summary-body").textContent, "");
+	assert.equal(logged.mock.callCount(), 1);
+});
+
+for (const [name, play] of [
+	["播放", ({ byId }) => byId("toggle-play").click()],
+	["重播", ({ byId }) => byId("events-body").findAll("button")[1].click()],
+]) {
+	test(`${name}失敗時提示並記錄原始錯誤`, async (context) => {
+		const logged = context.mock.method(console, "error", () => {});
+		const opened = await openPage(context);
+		await opened.showResult((data) => {
+			data.status = "suspected";
+			data.methods.farneback.deletion_events = [DELETION];
+		});
+		const failure = new DOMException("decode", "NotSupportedError");
+		opened.video.play = async () => {
+			throw failure;
+		};
+
+		play(opened);
+		await settle();
+
+		assert.match(opened.byId("alert").textContent, /無法播放/);
+		assert.deepEqual(logged.mock.calls[0]?.arguments, [failure]);
+	});
+}
+
+test("離開頁面時取消任務並釋放影片", async (context) => {
+	const { server, byId, video, open, start } = await openPage(context);
+	const revoked = context.mock.method(URL, "revokeObjectURL");
+	await open(makeFile("a.mp4"));
+	await start();
+	await server.send(PROGRESS);
+
+	globalThis.window.dispatchEvent(new Event("pagehide"));
+	await settle();
+
+	assert.equal(server.count("DELETE"), 1);
+	assert.equal(server.lastRequest.keepalive, true);
+	assert.equal(revoked.mock.callCount(), 1);
+	assert.equal(video.src, "");
+	assert.equal(byId("picker").isShown, true);
+});
+
+test("改選影片時釋放前一次的曲線與擷取用影片", async (context) => {
+	const { page, byId, showResult } = await openPage(context);
+	await showResult();
+	const [capture] = page.createdVideos;
+	assert.notEqual(capture.src, "");
+
+	byId("restart").click();
+
+	assert.ok(ChartDouble.created.every(({ isDestroyed }) => isDestroyed));
+	assert.equal(capture.src, "");
+	assert.equal(capture.parent, null);
+	assert.equal(byId("summary-body").textContent, "");
+	assert.equal(byId("picker").isShown, true);
+});

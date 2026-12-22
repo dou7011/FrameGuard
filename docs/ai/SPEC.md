@@ -1,7 +1,7 @@
 # FrameGuard 完整計畫規格書
 
 <!-- project-pilot:begin -->
-> 專案同步：W0035（P06）｜當前：P07（待開始）
+> 專案同步：W0038（P07）｜當前：P08（待開始）
 
 ## 實作與驗收現況
 
@@ -13,25 +13,25 @@
 | [P04 受控刪幀與凍結測試資料產生器](phases/P04.md) | 已完成 | 5/5 | 5/5 | 通過 W0023 | 通過 W0022 | 不適用：命令列工具，無 API 邊界 |
 | [P05 共用特徵、事件判定與分析核心可輸出完整結果](phases/P05.md) | 已完成 | 5/5 | 7/7 | 通過 W0028 | 通過 W0027 | 不適用：本階段產生 `result.data` 結構，API 邊界與 CT-001 於 P06 驗證 |
 | [P06 本機任務 API、取消清理與 CT-001 契約](phases/P06.md) | 已完成 | 4/4 | 5/5 | 通過 W0035 | 通過 W0033 | 通過 W0033 |
-| [P07 前端預覽、結果並列與精確播放器](phases/P07.md) | 待開始 | 0/5 | 0/8 | 未確認 | 未執行 | 未執行 |
+| [P07 前端預覽、結果並列與精確播放器](phases/P07.md) | 已完成 | 5/5 | 8/8 | 通過 W0038 | 通過 W0037 | 通過 W0037 |
 | [P08 小規模評估、門檻固定與比較報表](phases/P08.md) | 待開始 | 0/3 | 0/3 | 未確認 | 未執行 | 不適用：命令列評估工具，無 API 邊界 |
 | [P09 跨平台整合、交付文件與展示準備](phases/P09.md) | 待開始 | 0/5 | 0/5 | 未確認 | 未執行 | 未執行 |
 
-最新紀錄：[W0035](WORKLOG.md) 人工驗收通過
+最新紀錄：[W0038](WORKLOG.md) 人工驗收通過
 
-- 影響階段：P06、P07、P09
+- 影響階段：P06、P07、P08、P09
 - 異動規則：無
 - 規則待辦：無
-- 變更與原因：依使用者明確回覆「驗收通過」登記簽收，CR-003 隨之結案；CR-002 仍有 P07、P09 部分未實作，維持已核准；無程式變更
-- 驗證：程式、測試、設定與契約檔雜湊與 W0033 相同；品質關卡沿用 W0033，本次僅文件變更，未重跑專案檢查；文件同步與一致性檢查
+- 變更與原因：依使用者明確回覆「已驗收」登記簽收；CR-002 仍有 P09 部分未實作，維持已核准；無程式變更
+- 驗證：程式、測試、設定與契約檔雜湊與 W0037 相同；品質關卡沿用 W0037，本次僅文件變更，未重跑專案檢查；文件同步與一致性檢查
 - 停在：尚未開始
-- 下一步：建立 `templates/index.html`、`static/css/style.css`、`static/js/app.js` 的選檔／拖曳與 `URL.createObjectURL` 預覽，於 Chrome 開啟確認可播放
+- 下一步：以人工構造的預測與標註撰寫配對（≤3 幀、IoU ≥0.5）與 P／R／F1、`N/A` 的失敗測試，再實作 `experiments/evaluate.py`
 - 阻塞：無
 
 ## 變更、決策與改善紀錄
 
 - [CR-001](changes/CR-001.md) 拒絕縮放後短邊不足 7 像素的影片｜已完成｜W0028
-- [CR-002](changes/CR-002.md) 統一 API 回應格式｜已核准｜W0035
+- [CR-002](changes/CR-002.md) 統一 API 回應格式｜已核准｜W0038
 - [CR-003](changes/CR-003.md) 對齊斷線判定、本機主機檢查與訊息通道的條文｜已完成｜W0035
 - [ADR-001](decisions/ADR-001.md) 本機單一 Flask 程序＋spawn 分析子程序＋NDJSON 串流｜已採用｜W0001
 - [ADR-002](decisions/ADR-002.md) 範圍分為展示必備層與延伸層｜已採用｜W0001
@@ -130,7 +130,7 @@ YouTube 或遠端網址、攝影機錄製、帳號、資料庫、歷史紀錄、
 - 主流程：前端檢查大小（≤ 209,715,200 bytes）與可播放性，以 `URL.createObjectURL` 預覽，顯示檔名、容量、解析度、FPS、長度、影格數（未確認顯示「讀取中」）、實際運算裝置及「每次均執行兩種光流，CPU 分析時間可能較長」。後端獨立以 PyAV 檢查容器、H.264、視訊軌、長度 ≤ 120 秒、有效影格 ≥ 17、縮放後短邊 ≥ 7 像素（CR-001）、以有理數 FPS 與 PTS 判斷 CFR（容許時間基準量化誤差，29.97 不誤判）。以顯示順序、`pts_s[i] = (PTS[i] − PTS[0]) × time_base` 建立時間軸；長邊等比例縮至 320（不放大），產生 RGB 與灰階。
 - 替代與失敗流程：損毀、無視訊軌、時間戳無法對齊、VFR、非 H.264 MP4、超過容量或長度、影格不足，回對應錯誤碼與繁中提示（可轉成固定幀率 H.264 MP4）；不自動補幀或重新取樣。
 - 可觀察結果：30、29.97、25 FPS 測試片得到 N 個遞增時間戳與 N−1 組相鄰影格；VFR 片被拒絕並顯示轉檔提示。
-- 目前實作與證據：後端部分已實作於 `detectors/video.py`（`probe_video`、`iter_frames`）、`detectors/mp4.py`（分段檔結尾檢查）、`detectors/limits.py` 與 `detectors/errors.py`；原實作人工驗收通過（W0014），審查修正後 `tests/detectors/test_video.py` 81 項通過（W0020），待 P04 人工驗收；容量檢查屬 P06，前端部分屬 P07，尚未實作。
+- 目前實作與證據：後端部分已實作於 `detectors/video.py`（`probe_video`、`iter_frames`）、`detectors/mp4.py`（分段檔結尾檢查）、`detectors/limits.py` 與 `detectors/errors.py`；原實作人工驗收通過（W0014），審查修正後 `tests/detectors/test_video.py` 81 項通過（W0020），P04 人工驗收通過 W0023；容量檢查屬 P06。前端部分實作於 `static/js/app.js`（選檔、拖曳與畫面切換）、`static/js/labels.js`（容量檢查與顯示文字）與 `static/js/player.js`（可播放性），載入完成前顯示「正在載入」且不能開始分析，選到過大或多個檔案時只提示並保留目前的影片與結果，上傳上限由伺服器設定帶入頁面，驗證見 W0037，人工驗收通過 W0038。幀率與影格數在分析確認前顯示「讀取中」。
 
 ### R02 雙光流疑似刪幀偵測（必備）
 
@@ -154,7 +154,7 @@ YouTube 或遠端網址、攝影機錄製、帳號、資料庫、歷史紀錄、
 - 主流程：`suspected`「偵測到疑似異常」、`none_detected`「未發現明顯異常」、`insufficient_evidence`「畫面變化不足，無法可靠判斷」、失敗「分析未完成」（以 `error` 事件傳達）。另列無法判定區間。刪幀時間是修改後影片兩幀的接合位置。
 - 替代與失敗流程：任一必要方法失敗、無法解碼或清理失敗不得顯示成功結論；串流未收到終止事件即視為失敗。所有失敗以第 5 章的錯誤物件呈現，前端自行判定的失敗使用 `STREAM_INCOMPLETE`、`INVALID_RESPONSE`、`NETWORK_ERROR`（CR-002）。
 - 可觀察結果：一方法拋錯時前端顯示「分析未完成」，不顯示「未發現明顯異常」。
-- 目前實作與證據：後端狀態判定已實作於 `detectors/events.py` 與 `detectors/analyzer.py`，可用 `python -m detectors.analyzer <影片>` 輸出（W0025），P05 人工驗收通過 W0028；前端顯示屬 P07，尚未實作。
+- 目前實作與證據：後端狀態判定已實作於 `detectors/events.py` 與 `detectors/analyzer.py`，可用 `python -m detectors.analyzer <影片>` 輸出（W0025），P05 人工驗收通過 W0028；前端顯示實作於 `static/js/results.js` 與 `static/js/app.js`，所有失敗顯示「分析未完成」與 `message`，不顯示結論；使用者未取消而伺服器送出 `cancelled` 時顯示分析被中止並以 DELETE 確認清理，無法確認時一併告知；驗證見 W0037，人工驗收通過 W0038。
 
 ### R05 單一任務 API 與分析進度串流（必備）
 
@@ -162,7 +162,7 @@ YouTube 或遠端網址、攝影機錄製、帳號、資料庫、歷史紀錄、
 - 主流程：依第 5 章契約；`POST /api/jobs` 保留（忙碌 409），`POST /api/jobs/{id}/analyze` 以 `application/octet-stream` 傳送 `File`、伺服器分塊累計大小，回 `application/x-ndjson` 進度與唯一終止事件；兩種光流都完成該對才增加完成數；成功前不顯示 100%。
 - 替代與失敗流程：依第 5 章「API 回應通則」與錯誤碼表（CR-002）。串流前錯誤回 HTTP 狀態碼＋`{"code","message"}`，涵蓋同源、任務、上傳類型與大小，以及容器層的影片檢查（格式、編碼、視訊軌、分段索引）；需逐幀解碼才能發現的影片錯誤與分析失敗在串流中以 `error` 事件回報，`code` 與串流前相同；禁止重複提交，同一任務重複上傳回 `409 JOB_ALREADY_STARTED`。
 - 可觀察結果：Flask 測試客戶端收到多筆 `progress` 後恰好一筆 `result`，數值無 `NaN`／`Infinity`／本機路徑。
-- 目前實作與證據：後端路由與串流實作於 `app.py`、`request_handler.py`、`jobs.py`、`job_events.py`、`api_errors.py`，前端請求與解析於 `static/js/api.js`、`static/js/ndjson.js`；自動測試與 CT-001 雙方通過 W0033，人工驗收通過 W0035；畫面屬 P07。
+- 目前實作與證據：後端路由與串流實作於 `app.py`、`request_handler.py`、`jobs.py`、`job_events.py`、`api_errors.py`，前端請求與解析於 `static/js/api.js`、`static/js/ndjson.js`；自動測試與 CT-001 雙方通過 W0033，人工驗收通過 W0035；畫面實作於 `static/js/progress.js`，上傳沒有百分比，以不定進度條表示，驗證見 W0037，人工驗收通過 W0038。
 
 ### R06 取消與資料清除（必備）
 
@@ -170,7 +170,7 @@ YouTube 或遠端網址、攝影機錄製、帳號、資料庫、歷史紀錄、
 - 主流程：上傳中 `AbortController` 停止傳送並送 `DELETE`；`DELETE` 回 `202` 後前端每秒重送直到 `204` 或 `500`。上傳中、解碼時及每次光流推論前後檢查取消旗標；協作停止逾寬限才終止子程序；關閉解碼器與管線後刪檔。成功時父程序取得記憶體結果、等子程序退出、刪除任務目錄後才送 `result`，送出後釋放。所有出口 `finally` 保底；啟動時只清除本應用已失效的任務目錄。前端不使用 `localStorage`、`sessionStorage`、IndexedDB 或 Service Worker 快取，切換檔案或離開頁面時釋放物件網址與結果。
 - 替代與失敗流程：清理失敗重試並明示錯誤（`500 CLEANUP_FAILED` 或串流 `error` 事件）；未知或已過確認期的 ID 回 `404 JOB_NOT_FOUND`，與逾時同樣顯示無法確認，不誤報完成（CR-002）；斷線、生成器關閉或心跳失敗由伺服器自行清理。
 - 可觀察結果：運算中取消後在 LOCAL-02 時限內回 `204`，暫存目錄不存在，可立即開始下一次分析；重整頁面後無結果。
-- 目前實作與證據：伺服器端取消、斷線與清理實作於 `request_handler.py`、`jobs.py`、`job_worker.py`、`workspace.py`，上傳途中取消會立即中止讀取，影片驗證期間逐幀檢查取消；自動測試與實際連線驗證通過 W0033，人工驗收通過 W0035；前端取消與不持久化屬 P07，尚未實作。
+- 目前實作與證據：伺服器端取消、斷線與清理實作於 `request_handler.py`、`jobs.py`、`job_worker.py`、`workspace.py`，上傳途中取消會立即中止讀取，影片驗證期間逐幀檢查取消；自動測試與實際連線驗證通過 W0033，人工驗收通過 W0035；前端取消實作於 `static/js/session.js`：每秒重送 DELETE，最多 20 次，連續 3 次連線失敗、`JOB_NOT_FOUND` 或達上限時顯示無法確認，其他伺服器錯誤顯示其 `message`；離開頁面時以 `keepalive` 送出 DELETE，並釋放物件網址與結果；驗證見 W0037，人工驗收通過 W0038。
 
 ### R07 結果檢視與播放（必備）
 
@@ -178,7 +178,7 @@ YouTube 或遠端網址、攝影機錄製、帳號、資料庫、歷史紀錄、
 - 主流程：摘要（狀態、長度、有效影格、總耗時、端到端處理 FPS、裝置）；兩方法左右並列；共用凍結；事件表（類型、方法、接點或區間、幀號、理由、跳轉、重播）；Chart.js 曲線（diff、SSIM、兩種光流，共用時間軸、依量綱分圖、門檻與事件標記、可點擊定位）；影格對照截圖由隱藏播放器與 Canvas 擷取。播放器：播放、暫停、拖曳、時間與影格、0.25×／0.5×／1×、上一幀、下一幀。點事件暫停並定位起點；重播 `max(0, start_s−3)` 至 `min(duration_s, end_s+3)` 後暫停；切換事件、手動跳轉或逐幀取消舊停止條件；逐幀使用後端 `pts_s` 定位到目標幀顯示區間內部，以 `seeked` 與 `requestVideoFrameCallback` 的 `mediaTime` 核對；首尾禁用越界；快速連按以最後目標為準。
 - 替代與失敗流程：無法精確定位時明示瀏覽器限制，不把近似定位標為精確（精確退路屬延伸 E1）；缺邊界幀時顯示原因。
 - 可觀察結果：Chrome／Edge 以帶可見幀號的 25、30、29.97 FPS 測試片逐幀，畫面幀號與 UI 一致。
-- 目前實作與證據：尚未實作；P07。
+- 目前實作與證據：已實作於 `static/js/timeline.js`（時間軸與重播範圍）、`static/js/player.js`（定位、逐幀、重播與核對）、`static/js/controls.js`（按鈕與鍵盤）、`static/js/events.js`（事件合併與對照影格）、`static/js/results.js`、`static/js/charts.js`、`static/js/snapshots.js`（隱藏播放器與 Canvas，截圖為影片原始解析度），驗證見 W0037，人工驗收通過 W0038。瀏覽器時間以載入後第一個呈現影格的 `mediaTime` 校正，因部分影片的起始時間不為零；這類影片的瀏覽器長度較短，最後幾幀無法定位，畫面標示無法確認。同一接點由兩種方法檢出時合併為一列並列出兩種方法。重播中暫停再播放仍在原終點停止；切換事件、跳轉、拖曳或逐幀才取消停止條件。
 
 ### R08 測試資料產生器（必備）
 
@@ -219,7 +219,8 @@ YouTube 或遠端網址、攝影機錄製、帳號、資料庫、歷史紀錄、
 ### 架構與資料流
 
 ```
-瀏覽器（index.html＋app.js／player.js／charts.js／ndjson.js，保留原始 File）
+瀏覽器（index.html＋app.js 流程；session.js 分析與取消；player.js／timeline.js 播放定位；
+        results.js／charts.js／snapshots.js 結果；api.js／ndjson.js 請求與解析；保留原始 File）
    │ 同源 fetch（octet-stream 上傳；NDJSON 回應）
 Flask 程序（app.py：路由、同源檢查、no-store；request_handler.py：可中止的上傳讀取；
             jobs.py：單一任務登錄、取消；job_events.py：串流事件與心跳；
@@ -230,7 +231,7 @@ Flask 程序（app.py：路由、同源檢查、no-store；request_handler.py：
 
 - 依賴方向：`app.py → jobs.py → job_worker.py → job_events.py → detectors/*`；`detectors/` 不引用 Flask；`experiments/` 只引用 `detectors/` 與 `config.py`。
 - 失敗模式：模型缺失 → `MODEL_NOT_READY`（串流前 503 或串流 `error`）；CUDA 失敗 → CPU 重算；光流方法失敗 → `ANALYSIS_FAILED`；子程序卡在原生推論 → 寬限後終止；清理失敗 → 重試後回 `500`／`error` 的 `CLEANUP_FAILED`；其他例外 → `INTERNAL_ERROR`，不回堆疊（第 5 章錯誤碼）。
-- 目錄依計畫書 §3.2，另加 `pyproject.toml`、`requirements-dev.txt`、`biome.json`、`LICENSE`、`THIRD_PARTY_NOTICES`、`scripts/check_env.py`、`static/js/ndjson.js`、`static/js/api.js`（API 請求）、`workspace.py`（任務目錄）、`api_errors.py`（錯誤碼、狀態與訊息）、`request_handler.py`（連線處理）、`job_events.py`（串流事件）、`job_worker.py`（分析子程序）、`structured_log.py`（結構化日誌）、`tests/js/`、`tests/manual/frontend_checklist.md`；`detectors/`、`scripts/`、`experiments/` 為套件（含 `__init__.py`）以支援 `python -m`。
+- 目錄依計畫書 §3.2，另加 `pyproject.toml`、`requirements-dev.txt`、`biome.json`、`LICENSE`、`THIRD_PARTY_NOTICES`、`scripts/check_env.py`、`static/js/ndjson.js`、`static/js/contract.js`（契約的列舉值）、`static/js/api.js`（API 請求）、`static/js/session.js`（分析流程）、`static/js/timeline.js`、`static/js/controls.js`、`static/js/events.js`、`static/js/labels.js`、`static/js/progress.js`、`static/js/results.js`、`static/js/snapshots.js`、`static/js/dom.js`、`workspace.py`（任務目錄）、`api_errors.py`（錯誤碼、狀態與訊息）、`request_handler.py`（連線處理）、`job_events.py`（串流事件）、`job_worker.py`（分析子程序）、`structured_log.py`（結構化日誌）、`tests/js/`、`tests/manual/frontend_checklist.md`；`detectors/`、`scripts/`、`experiments/` 為套件（含 `__init__.py`）以支援 `python -m`。
 - 核心函式邊界依計畫書 §6.1（`probe_video`、`iter_frames`、`compute_shared`、`compute_farneback`、`compute_raft`、`detect_events`、`analyze_video`），實作時加入完整型別與資料結構。
 - 重大決策：[ADR-001](decisions/ADR-001.md) 本機單一 Flask＋spawn 子程序＋NDJSON；[ADR-002](decisions/ADR-002.md) 範圍分兩層；[ADR-003](decisions/ADR-003.md) API 回應採 HTTP 狀態碼＋單一錯誤物件，不加外層包裝。
 - 有效規則見 [RULES.md](RULES.md)：CORE、GIT、TEST、PY（PY-04 例外）、FLASK（FLASK-04 例外）、API、JS、WEB（WEB-03 精簡版）、LOCAL-01～LOCAL-03。
@@ -281,7 +282,7 @@ Flask 程序（app.py：路由、同源檢查、no-store；request_handler.py：
 | 項目 | 內容 |
 | --- | --- |
 | 契約版本與路徑 | V2（CR-002；V1 為規劃基線），[contracts/CT-001.json](contracts/CT-001.json) |
-| 消費端 | `static/js/ndjson.js`（NDJSON 逐行解析、事件驗證、終止判定、失敗統一為錯誤物件），測試入口 `node --test tests/js/` |
+| 消費端 | `static/js/ndjson.js`（NDJSON 逐行解析、事件驗證、事件理由與證據檢查、終止判定、失敗統一為錯誤物件），測試入口 `node --test tests/js/` |
 | 提供端 | Flask 真實路由與序列化，測試入口 `python -m pytest tests/contracts` |
 | 正例 | 保留任務成功（含 `limits`）；進度與心跳後接成功結果；取消事件；`202`、`204` 無本文 |
 | 反例 | 跨源 403；不存在路徑 404 與不允許方法 405；未知任務 404（分析與 DELETE）；忙碌與重複上傳 409；上傳類型 415；空上傳 400；超限 413；不支援容器 415；串流中影片錯誤、模型未就緒、方法失敗、未預期錯誤；清理失敗 500；缺少終止事件；結果含 `NaN`；欄位改名（`deletion_events` → `deletions`）與錯誤物件改格式須被抓到 |
@@ -346,11 +347,11 @@ Flask 程序（app.py：路由、同源檢查、no-store；request_handler.py：
 | R06 | [P06](phases/P06.md)；P05 | P06-T01、P06-T04 任務管理、取消清理、時限常數 | `jobs.py`、`job_worker.py`、`request_handler.py`、`workspace.py`、`config.py`、`detectors/video.py` | P06-AC01、P06-AC03、P06-AC05 成功清理、取消時限、斷線與啟動清理 | 自動測試通過 W0033，人工驗收通過 W0035 |
 | N02 | [P06](phases/P06.md)；P05 | P06-T02 同源、no-store、上傳限制、日誌 | `app.py`、`structured_log.py` | P06-AC01、P06-AC02、P06-AC05 結果前刪檔、跨源拒絕與超限、斷線清理 | 自動測試通過 W0033，人工驗收通過 W0035 |
 | N03 | [P06](phases/P06.md)；P05 | P06-T01、P06-T04 心跳與 LOCAL-02 常數及計時測試 | `config.py`、`jobs.py` | P06-AC03、P06-AC05 取消時限、心跳失敗清理 | 自動測試通過 W0033，人工驗收通過 W0035 |
-| R01 | [P07](phases/P07.md)；P06 | P07-T01 選檔、拖曳、預覽與前端檢查 | `templates/index.html`、`static/js/app.js` | P07-AC01、P07-AC07 預覽、超限與無法播放提示 | 未測 |
-| R04 | [P07](phases/P07.md)；P06 | P07-T02、P07-T03 狀態顯示、失敗呈現與回看 | `static/js/app.js` | P07-AC03、P07-AC05 狀態文字、失敗不顯示未發現異常 | 未測 |
-| R06 | [P07](phases/P07.md)；P06 | P07-T01、P07-T02 前端取消、不持久化與本機回看 | `static/js/app.js` | P07-AC03、P07-AC04 刪檔後仍可回看、各時點取消與重整無結果 | 未測 |
-| R07 | [P07](phases/P07.md)；P06 | P07-T02、P07-T03、P07-T05 結果、播放器、人工驗收腳本 | `static/js/player.js`、`static/js/charts.js`、`tests/manual/frontend_checklist.md` | P07-AC02、P07-AC03、P07-AC08 逐幀幀號、跳轉重播與截圖、快速操作 | 未測 |
-| N04 | [P07](phases/P07.md)；P06 | P07-T04 無障礙精簡版 | `templates/index.html`、`static/css/style.css` | P07-AC06、P07-AC07 鍵盤主流程、非顏色狀態、錯誤可讀 | 未測 |
+| R01 | [P07](phases/P07.md)；P06 | P07-T01 選檔、拖曳、預覽與前端檢查 | `templates/index.html`、`static/js/app.js`、`static/js/labels.js`、`static/js/player.js` | P07-AC01、P07-AC07 預覽、超限與無法播放提示 | 自動測試與瀏覽器驗證通過 W0037，人工驗收通過 W0038 |
+| R04 | [P07](phases/P07.md)；P06 | P07-T02、P07-T03 狀態顯示、失敗呈現與回看 | `static/js/app.js`、`static/js/results.js`、`static/js/contract.js` | P07-AC03、P07-AC05 狀態文字、失敗不顯示未發現異常 | 自動測試與瀏覽器驗證通過 W0037，人工驗收通過 W0038 |
+| R06 | [P07](phases/P07.md)；P06 | P07-T01、P07-T02 前端取消、不持久化與本機回看 | `static/js/session.js`、`static/js/app.js` | P07-AC03、P07-AC04 刪檔後仍可回看、各時點取消與重整無結果 | 自動測試與瀏覽器驗證通過 W0037，人工驗收通過 W0038 |
+| R07 | [P07](phases/P07.md)；P06 | P07-T02、P07-T03、P07-T05 結果、播放器、人工驗收腳本 | `static/js/player.js`、`static/js/timeline.js`、`static/js/controls.js`、`static/js/results.js`、`static/js/snapshots.js`、`static/js/charts.js`、`tests/manual/frontend_checklist.md` | P07-AC02、P07-AC03、P07-AC08 逐幀幀號、跳轉重播與截圖、快速操作 | 自動測試與瀏覽器驗證通過 W0037，人工驗收通過 W0038 |
+| N04 | [P07](phases/P07.md)；P06 | P07-T04 無障礙精簡版 | `templates/index.html`、`static/css/style.css`、`static/js/controls.js` | P07-AC06、P07-AC07 鍵盤主流程、非顏色狀態、錯誤可讀 | 自動測試與瀏覽器驗證通過 W0037，人工驗收通過 W0038 |
 | R09 | [P08](phases/P08.md)；P04、P05 | P08-T01、P08-T02、P08-T03 評估器、調參、比較輸出 | `experiments/evaluate.py`、`config.py` 最終值 | P08-AC01、P08-AC02、P08-AC03 可重現、N/A 與失敗、實測結果 | 未測 |
 | N06 | [P08](phases/P08.md)；P04、P05 | P08-T01 耗時與 FPS 統計 | 評估報表 | P08-AC02、P08-AC03 失敗耗時排除、分方法耗時 | 未測 |
 | R10 | [P09](phases/P09.md)；P08 | P09-T01、P09-T02、P09-T04 README、跨平台實測、展示準備 | README、展示錄影 | P09-AC01、P09-AC02 新環境離線分析、未實測標示 | 未測 |
@@ -438,6 +439,9 @@ P09 納入計畫書 §8.1 全部驗收清單：真實雙光流、錯誤訊息、
 
 ### 規格演進與實作證據
 
+- W0038：使用者確認「已驗收」，P07-AC01～P07-AC08 全部通過，P07 由待驗收改為已完成；CR-002 的 P07 部分完成；需求正文不變，只更新 R01、R04、R05、R06、R07、N04 的驗收證據。
+- W0037：R01（前端）、R04、R06、R07、N04 的前端完成並送驗，需求正文、驗收條件與 CT-001 V2 不變；CR-002 的 P07 部分已實作；更新上述需求的目前實作、第 4 章檔案清單、契約消費端說明與追溯證據。重播中暫停後續播的行為原文未寫明，記為仍停在原終點，依據為計畫書只列切換事件、跳轉與逐幀會取消停止條件。
+- W0036：使用者授權 P07，P07 由待開始進入進行中；依既有 R01（前端）、R04、R06、R07、N04、CT-001 V2 與 P07-T01～P07-T05、P07-AC01～P07-AC08 實作，需求及驗收條件維持 V1，正文不變。
 - W0035：使用者確認「驗收通過」，P06-AC01～P06-AC05 全部通過，P06 由待驗收改為已完成；CR-003 結案，CR-002 的 P06 部分完成；需求正文不變，只更新 R05、R06、N02、N03 的驗收證據；P07 仍未取得開工授權。
 - W0034：使用者選擇 LOCAL-02 異動不掃描全案，只適用後續變更；N03 與其他需求正文不變，因本筆只記錄決定，沒有行為變更。
 - W0033：P06 審查修正完成並重新送驗；依 CR-003 對齊 N03 斷線判定、第 5 章 `Host` 檢查與 CT-001 說明、第 4 章有界 Pipe，秒數、錯誤碼與必填欄位不變。R05、R06 需求正文不變，修正上傳停住時的取消、關閉時的清理、未知任務不讀取上傳與影片驗證期間的取消；N02 補充結構化日誌；第 4 章列入拆分後的後端模組。

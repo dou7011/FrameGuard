@@ -14,7 +14,7 @@ from flask import Blueprint, Flask, Response, g, jsonify, render_template, reque
 from werkzeug.exceptions import ClientDisconnected, HTTPException, MethodNotAllowed, NotFound
 
 from api_errors import ERRORS, ApiError, ApiErrorCode, error_body
-from config import PORT_CHECK_TIMEOUT_S, SERVER_HOST, SERVER_PORT
+from config import BYTES_PER_MIB, PORT_CHECK_TIMEOUT_S, SERVER_HOST, SERVER_PORT
 from detectors.console import use_utf8_output
 from detectors.errors import ErrorCode, VideoError
 from detectors.flow import choose_device, is_raft_cache_ready
@@ -204,7 +204,12 @@ def create_app(jobs: JobManager) -> Flask:
 
     @app.get("/")
     def index() -> str:
-        return render_template("index.html")
+        return render_template(
+            "index.html",
+            max_upload_bytes=jobs.config.max_upload_bytes,
+            max_upload_mib=jobs.config.max_upload_bytes // BYTES_PER_MIB,
+            max_duration_s=MAX_DURATION_S,
+        )
 
     return app
 

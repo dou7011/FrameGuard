@@ -39,10 +39,10 @@ export async function analyzeVideo(jobId, file, { onProgress, signal } = {}) {
 	return isAborted ? { type: OutcomeType.CANCELLED } : outcome;
 }
 
-export function cancelJob(jobId) {
+export function cancelJob(jobId, { isLeaving = false } = {}) {
 	return send(
 		`/api/jobs/${encodeURIComponent(jobId)}`,
-		{ method: "DELETE" },
+		{ method: "DELETE", keepalive: isLeaving },
 		readCancellation,
 	);
 }

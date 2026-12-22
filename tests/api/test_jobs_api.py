@@ -1,6 +1,7 @@
 import json
 import multiprocessing
 import os
+import re
 import shutil
 import socket
 import threading
@@ -14,7 +15,7 @@ import pytest
 import torch
 
 import app
-from config import DEFAULT_JOB_CONFIG, JobConfig
+from config import BYTES_PER_MIB, DEFAULT_JOB_CONFIG, JobConfig
 from detectors.flow import is_raft_cache_ready
 from tests import analysis_doubles as doubles
 from tests.api_harness import (
@@ -240,6 +241,27 @@ def test_page_is_served_without_caching(make_api: MakeApi) -> None:
     assert response.status_code == 200
     assert response.mimetype == "text/html"
     assert response.headers["Cache-Control"] == "no-store"
+
+
+def test_page_shows_the_configured_upload_limit(make_api: MakeApi) -> None:
+    api = make_api(config=JobConfig(max_upload_bytes=5 * BYTES_PER_MIB))
+
+    page = api.request("GET", "/").get_data(as_text=True)
+
+    assert f'data-max-upload-bytes="{5 * BYTES_PER_MIB}"' in page
+    assert "、5 MiB 以內、" in page
+
+
+def test_page_resources_are_all_served_locally(make_api: MakeApi) -> None:
+    api = make_api()
+    page = api.request("GET", "/").get_data(as_text=True)
+
+    resources = re.findall(r'(?:src|href)="(?!data:)([^"]+)"', page)
+
+    assert len(resources) == 3
+    for resource in resources:
+        assert resource.startswith("/static/")
+        assert api.request("GET", resource).status_code == 200
 
 
 def test_successful_stream_ends_with_one_result_after_the_files_are_gone(

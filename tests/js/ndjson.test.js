@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { analyzeVideo, reserveJob } from "../../static/js/api.js";
+import { analyzeVideo, cancelJob, reserveJob } from "../../static/js/api.js";
 import {
 	readAnalysis,
 	readCancellation,
@@ -49,6 +49,34 @@ function changeResult(change) {
 	const event = structuredClone(RESULT);
 	change(event.data);
 	return event;
+}
+
+function makeDeletion(change = {}) {
+	return {
+		kind: "deletion",
+		frame: 5,
+		start_s: 0.2,
+		end_s: 0.2,
+		evidence: [
+			{ feature: "diff", value: 12.7, threshold: 6.2, hit: true },
+			{ feature: "motion", value: 4.2, threshold: null, hit: false },
+		],
+		reason: "超過門檻",
+		...change,
+	};
+}
+
+function makeInterval(kind, change = {}) {
+	return {
+		kind,
+		start_frame: 3,
+		end_frame_exclusive: 8,
+		start_s: 0.1,
+		end_s: 0.3,
+		evidence: [],
+		reason: "高度相似",
+		...change,
+	};
 }
 
 function assertFailure(outcome, code) {
@@ -170,6 +198,47 @@ for (const [name, change] of [
 	[
 		"凍結事件缺少結尾",
 		(data) => data.shared.freeze_events.push({ start_frame: 1 }),
+	],
+	[
+		"刪幀事件缺少理由",
+		(data) =>
+			data.methods.farneback.deletion_events.push(
+				makeDeletion({ reason: undefined }),
+			),
+	],
+	[
+		"刪幀事件缺少證據",
+		(data) =>
+			data.methods.farneback.deletion_events.push(
+				makeDeletion({ evidence: undefined }),
+			),
+	],
+	[
+		"證據缺少數值",
+		(data) =>
+			data.methods.farneback.deletion_events.push(
+				makeDeletion({ evidence: [{ feature: "diff", hit: true }] }),
+			),
+	],
+	[
+		"凍結事件種類不符",
+		(data) => data.shared.freeze_events.push(makeInterval("other")),
+	],
+	[
+		"無法判定區間缺少理由",
+		(data) => {
+			data.shared.undetermined_intervals = [
+				makeInterval("undetermined", { reason: "" }),
+			];
+		},
+	],
+	[
+		"邊界候選缺少證據",
+		(data) => {
+			data.methods.raft_small.boundary_candidates = [
+				makeDeletion({ evidence: null }),
+			];
+		},
 	],
 ]) {
 	test(`結果${name}時回報格式錯誤`, async () => {
@@ -302,3 +371,34 @@ test("狀態碼不在約定內時回報格式錯誤", async () => {
 		assertFailure(outcome, "INVALID_RESPONSE");
 	}
 });
+
+test("事件、無法判定區間與邊界候選完整時可解析", async () => {
+	const result = changeResult((data) => {
+		data.shared.freeze_events.push(makeInterval("freeze"));
+		data.shared.undetermined_intervals = [makeInterval("undetermined")];
+		data.methods.farneback.deletion_events.push(makeDeletion());
+		data.methods.farneback.boundary_candidates = [makeDeletion()];
+	});
+
+	assert.deepEqual(await readAnalysis(streamText(toText([result]))), result);
+});
+
+for (const [name, options, isKept] of [
+	["離開頁面", { isLeaving: true }, true],
+	["一般取消", undefined, false],
+]) {
+	test(`${name}時${isKept ? "要求" : "不要求"}瀏覽器在關閉後送達`, async (context) => {
+		const fetched = context.mock.method(
+			globalThis,
+			"fetch",
+			async () => new Response(null, { status: 204 }),
+		);
+
+		assert.deepEqual(await cancelJob("job-1", options), { type: "cleaned" });
+
+		const [url, request] = fetched.mock.calls[0].arguments;
+		assert.equal(url, "/api/jobs/job-1");
+		assert.equal(request.method, "DELETE");
+		assert.equal(request.keepalive, isKept);
+	});
+}

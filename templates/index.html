@@ -3,12 +3,112 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>FrameGuard</title>
+    <title>FrameGuard｜影片刪幀與凍結偵測</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <script defer src="{{ url_for('static', filename='vendor/chart.js/chart.umd.min.js') }}"></script>
+    <script type="module" src="{{ url_for('static', filename='js/app.js') }}"></script>
   </head>
-  <body>
-    <main>
+  <body data-max-upload-bytes="{{ max_upload_bytes }}">
+    <header class="page-header">
       <h1>FrameGuard</h1>
-      <p>本機分析服務已啟動，操作介面尚未提供。</p>
+      <p>找出固定鏡頭影片中疑似刪幀的接點與疑似凍結的區間。影片只在本機處理，不會保存。</p>
+    </header>
+
+    <main>
+      <div id="alert" class="alert" role="alert"></div>
+
+      <section id="picker" aria-labelledby="picker-title">
+        <h2 id="picker-title">選擇影片</h2>
+        <label class="drop-zone" for="file-input">
+          <span class="drop-zone-title">把影片拖曳到這裡，或按此選擇檔案</span>
+          <span id="picker-limits">MP4（H.264）、固定幀率、{{ max_upload_mib }} MiB 以內、{{ max_duration_s }} 秒以內，一次一部</span>
+          <input id="file-input" type="file" accept="video/mp4,.mp4" aria-describedby="picker-limits">
+        </label>
+        <p id="loading" class="loading" role="status"></p>
+      </section>
+
+      <div id="workspace" class="workspace" hidden>
+        <div class="column">
+          <section id="viewer" class="panel" aria-labelledby="viewer-title">
+            <h2 id="viewer-title">影片</h2>
+            <video id="video" playsinline preload="auto"></video>
+            <input id="seek" type="range" min="0" max="0" step="0.01" value="0" aria-label="播放位置">
+            <div class="controls">
+              <button id="step-back" type="button">◀ 上一幀</button>
+              <button id="toggle-play" type="button">▶ 播放</button>
+              <button id="step-forward" type="button">下一幀 ▶</button>
+              <label for="rate">速度</label>
+              <select id="rate">
+                <option value="0.25">0.25×</option>
+                <option value="0.5">0.5×</option>
+                <option value="1" selected>1×</option>
+              </select>
+            </div>
+            <p id="position" class="position"></p>
+            <p id="frame-check" class="note" role="status"></p>
+            <p class="note">鍵盤：空白鍵播放／暫停，← → 上一幀／下一幀。</p>
+          </section>
+
+          <section id="comparison" class="panel" aria-labelledby="comparison-title" hidden>
+            <h2 id="comparison-title">影格對照</h2>
+            <p id="comparison-event" class="note"></p>
+            <div id="comparison-shots" class="shots"></div>
+          </section>
+        </div>
+
+        <div class="column">
+          <section id="intake" class="panel" aria-labelledby="intake-title">
+            <h2 id="intake-title">影片資訊</h2>
+            <dl id="video-info" class="facts"></dl>
+            <p class="note">每次均執行兩種光流，CPU 分析時間可能較長。</p>
+            <div id="actions" class="actions">
+              <button id="start" type="button" class="primary">開始分析</button>
+              <button id="choose-another" type="button">選擇其他影片</button>
+            </div>
+            <div id="progress" class="progress" hidden>
+              <p id="stage" class="stage" role="status"></p>
+              <label for="upload-progress">上傳</label>
+              <progress id="upload-progress" max="1"></progress>
+              <label for="analysis-progress">分析</label>
+              <progress id="analysis-progress" max="1"></progress>
+              <dl id="progress-facts" class="facts"></dl>
+              <button id="cancel" type="button">取消分析</button>
+            </div>
+          </section>
+
+          <section id="summary" class="panel" aria-labelledby="summary-title" hidden>
+            <h2 id="summary-title" tabindex="-1">分析結果</h2>
+            <div id="summary-body"></div>
+            <div class="actions">
+              <button id="restart" type="button">選擇其他影片</button>
+            </div>
+          </section>
+
+          <section id="events" class="panel" aria-labelledby="events-title" hidden>
+            <h2 id="events-title">事件</h2>
+            <div id="events-body"></div>
+          </section>
+        </div>
+      </div>
+
+      <div id="details" hidden>
+        <section aria-labelledby="methods-title">
+          <h2 id="methods-title">疑似刪幀：兩種方法並列</h2>
+          <div id="methods-body" class="methods"></div>
+        </section>
+        <section class="panel" aria-labelledby="freezes-title">
+          <h2 id="freezes-title">疑似凍結（兩種方法共用）</h2>
+          <div id="freezes-body"></div>
+        </section>
+        <section class="panel" aria-labelledby="charts-title">
+          <h2 id="charts-title">曲線</h2>
+          <p class="note">虛線為局部門檻。直線標示疑似刪幀（F：Farneback、R：RAFT Small），灰底標示疑似凍結，斜線底標示無法判定。點擊曲線可定位影片。</p>
+          <div id="charts-body"></div>
+        </section>
+      </div>
     </main>
+
+    <noscript><p class="alert">請啟用 JavaScript 後再使用 FrameGuard。</p></noscript>
   </body>
 </html>
