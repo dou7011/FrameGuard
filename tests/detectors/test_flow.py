@@ -1,4 +1,7 @@
+import hashlib
+import io
 from pathlib import Path
+from unittest.mock import MagicMock
 
 import numpy as np
 import pytest
@@ -155,3 +158,90 @@ def test_raft_cpu_failure_is_not_replaced_by_farneback(
 
     with pytest.raises(RuntimeError, match="CPU推論失敗"):
         runner.compute(first, second)
+
+
+@pytest.mark.parametrize("is_color", [True, False])
+def test_raft_keeps_color_channels_and_repeats_gray(
+    is_color: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    received: list[torch.Tensor] = []
+
+    class RecordingModel(torch.nn.Module):
+        def load_state_dict(self, state_dict: dict[str, torch.Tensor]) -> None:
+            pass
+
+        def forward(self, image1: torch.Tensor, image2: torch.Tensor) -> list[torch.Tensor]:
+            received.append(image1)
+            return [torch.zeros((1, 2, *image1.shape[-2:]))]
+
+    monkeypatch.setattr(flow, "_create_raft_model", RecordingModel)
+    monkeypatch.setattr(flow, "_load_raft_state_dict", lambda: {})
+    image = np.zeros((130, 140, 3), dtype=np.uint8)
+    image[..., 0] = 255
+    image = image if is_color else image[..., 0]
+
+    flow.RaftRunner(device="cpu").compute(image, image)
+
+    red, green, blue = received[0][0]
+    assert received[0].shape == (1, 3, 136, 144)
+    assert torch.all(red == 1)
+    assert torch.all(green == (-1 if is_color else 1))
+    assert torch.all(blue == (-1 if is_color else 1))
+
+
+@pytest.mark.parametrize("shape", [(129, 129, 4), (129,)])
+def test_raft_rejects_images_that_are_neither_gray_nor_rgb(
+    shape: tuple[int, ...], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(flow, "_load_raft_state_dict", lambda: {})
+    monkeypatch.setattr(flow, "_create_raft_model", lambda: MagicMock(spec=torch.nn.Module))
+    image = np.zeros(shape, dtype=np.uint8)
+
+    with pytest.raises(ValueError, match="RGB"):
+        flow.RaftRunner(device="cpu").compute(image, image)
+
+
+def saved_weights() -> bytes:
+    buffer = io.BytesIO()
+    torch.save({"weight": torch.ones(2)}, buffer)
+    return buffer.getvalue()
+
+
+def use_cache_with(
+    filename: str, content: bytes, folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    checkpoints = folder / "checkpoints"
+    checkpoints.mkdir()
+    (checkpoints / filename).write_bytes(content)
+    monkeypatch.setattr(flow.torch.hub, "get_dir", lambda: str(folder))
+
+    def refuse_download(*arguments: object, **options: object) -> None:
+        raise AssertionError("執行時不得下載權重")
+
+    monkeypatch.setattr(flow.torch.hub, "download_url_to_file", refuse_download)
+
+
+@pytest.mark.parametrize("has_hashed_name", [True, False])
+def test_cached_weights_load_without_downloading(
+    has_hashed_name: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    url = flow.Raft_Small_Weights.DEFAULT.url
+    filename = url.rsplit("/", 1)[1]
+    if has_hashed_name:
+        filename = f"{hashlib.sha256(url.encode()).hexdigest()}-{filename}"
+    use_cache_with(filename, saved_weights(), tmp_path, monkeypatch)
+
+    assert torch.equal(flow._load_raft_state_dict()["weight"], torch.ones(2))
+
+
+@pytest.mark.parametrize(
+    "content", [b"", b"broken", saved_weights()[:-100]], ids=["empty", "broken", "truncated"]
+)
+def test_unreadable_weights_are_reported_as_model_not_ready(
+    content: bytes, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    filename = flow.Raft_Small_Weights.DEFAULT.url.rsplit("/", 1)[1]
+    use_cache_with(filename, content, tmp_path, monkeypatch)
+
+    with pytest.raises(flow.ModelNotReadyError, match="損壞"):
+        flow.load_raft_model(device="cpu")

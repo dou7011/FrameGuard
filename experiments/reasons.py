@@ -3,6 +3,8 @@ from enum import StrEnum
 
 from detectors.errors import VideoError
 
+OUTPUT_FILE_ADVICE = "請確認磁碟空間與資料夾權限後再執行；若輸出資料夾仍有內容，請改用新的資料夾。"
+
 
 class ReasonCode(StrEnum):
     SOURCE_TOO_SHORT = "SOURCE_TOO_SHORT"

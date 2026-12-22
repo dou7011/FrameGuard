@@ -501,19 +501,27 @@ def test_negative_tune_source_count_is_refused(tmp_path: Path) -> None:
     assert not (tmp_path / "out").exists()
 
 
-VIDEO_HEADER_READERS = {"mp4.py": ["open"]}
+ALLOWED_ACCESS = {"mp4.py": ["open"], "analyzer.py": ["json"]}
 
 
 def answer_access(source: str) -> list[str]:
     forbidden_modules = {"experiments", "json", "csv", "pickle"}
     forbidden_calls = {"open", "read_text", "read_bytes", "imread", "FileStorage"}
-    forbidden_calls |= {"load", "loadtxt", "genfromtxt", "fromfile", "memmap"}
+    forbidden_calls |= {
+        "load",
+        "loads",
+        "JSONDecoder",
+        "loadtxt",
+        "genfromtxt",
+        "fromfile",
+        "memmap",
+    }
     found: list[str] = []
     for node in ast.walk(ast.parse(source)):
         if isinstance(node, ast.Import):
             names = [alias.name for alias in node.names]
         elif isinstance(node, ast.ImportFrom):
-            names = [node.module or ""]
+            names = [f"{node.module}.{alias.name}" for alias in node.names]
         else:
             names = []
         found += [name for name in names if name.split(".")[0] in forbidden_modules]
@@ -536,7 +544,7 @@ def answer_access(source: str) -> list[str]:
     ids=lambda path: path.relative_to(DETECTORS_DIR).name,
 )
 def test_detectors_have_no_access_to_answers(path: Path) -> None:
-    allowed = VIDEO_HEADER_READERS.get(path.name, [])
+    allowed = ALLOWED_ACCESS.get(path.name, [])
     assert answer_access(path.read_text(encoding="utf-8")) == allowed
 
 
@@ -544,6 +552,9 @@ def test_detectors_have_no_access_to_answers(path: Path) -> None:
     "source",
     [
         "import json",
+        "from json import loads",
+        "json.loads(text)",
+        "json.JSONDecoder()",
         "from experiments.generate_test import Edit",
         "path / 'annotations.json'",
         "open(path)",

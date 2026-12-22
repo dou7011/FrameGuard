@@ -14,3 +14,4 @@ select = ["E", "F", "I", "UP", "B"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = ["real_raft: 以真實 RAFT Small 權重執行，不模擬"]

@@ -1,7 +1,7 @@
 # FrameGuard 完整計畫規格書
 
 <!-- project-pilot:begin -->
-> 專案同步：W0023（P04）｜當前：P05（待開始）
+> 專案同步：W0028（P05）｜當前：P06（待開始）
 
 ## 實作與驗收現況
 
@@ -11,25 +11,26 @@
 | [P02 RAFT Small 與 Farneback 雙光流離線可行性](phases/P02.md) | 已完成 | 3/3 | 4/4 | 通過 W0011 | 通過 W0011 | 不適用：本階段只有分析模組內部函式，無 API 邊界 |
 | [P03 影片探測、固定幀率驗證與逐幀解碼時間軸](phases/P03.md) | 已完成 | 3/3 | 3/3 | 通過 W0014 | 通過 W0013 | 不適用：本階段只有分析模組內部函式，無 API 邊界 |
 | [P04 受控刪幀與凍結測試資料產生器](phases/P04.md) | 已完成 | 5/5 | 5/5 | 通過 W0023 | 通過 W0022 | 不適用：命令列工具，無 API 邊界 |
-| [P05 共用特徵、事件判定與分析核心可輸出完整結果](phases/P05.md) | 待開始 | 0/4 | 0/5 | 未確認 | 未執行 | 不適用：本階段產生 `result.data` 結構，API 邊界與 CT-001 於 P06 驗證 |
+| [P05 共用特徵、事件判定與分析核心可輸出完整結果](phases/P05.md) | 已完成 | 5/5 | 7/7 | 通過 W0028 | 通過 W0027 | 不適用：本階段產生 `result.data` 結構，API 邊界與 CT-001 於 P06 驗證 |
 | [P06 本機任務 API、取消清理與 CT-001 契約](phases/P06.md) | 待開始 | 0/4 | 0/5 | 未確認 | 未執行 | 未執行 |
 | [P07 前端預覽、結果並列與精確播放器](phases/P07.md) | 待開始 | 0/5 | 0/8 | 未確認 | 未執行 | 未執行 |
 | [P08 小規模評估、門檻固定與比較報表](phases/P08.md) | 待開始 | 0/3 | 0/3 | 未確認 | 未執行 | 不適用：命令列評估工具，無 API 邊界 |
 | [P09 跨平台整合、交付文件與展示準備](phases/P09.md) | 待開始 | 0/5 | 0/5 | 未確認 | 未執行 | 未執行 |
 
-最新紀錄：[W0023](WORKLOG.md) 人工驗收通過
+最新紀錄：[W0028](WORKLOG.md) 人工驗收通過
 
-- 影響階段：P03、P04、P05
+- 影響階段：P04、P05、P06、P07
 - 異動規則：無
 - 規則待辦：無
-- 變更與原因：依使用者明確回覆「驗收通過」登記簽收；無程式變更
-- 驗證：程式、測試與設定檔雜湊與 W0022 相同；品質關卡沿用 W0022，本次僅文件變更，未重跑專案檢查；文件同步與一致性檢查
+- 變更與原因：依使用者明確回覆「驗收通過」登記簽收，CR-001 隨之結案；無程式變更
+- 驗證：程式、測試與設定檔雜湊與 W0027 相同；品質關卡沿用 W0027，本次僅文件變更，未重跑專案檢查；文件同步與一致性檢查
 - 停在：尚未開始
-- 下一步：在 `tests/detectors/test_features.py` 撰寫 diff／SSIM 範圍與短邊 <7 警告的失敗測試，再實作 `detectors/features.py`
+- 下一步：以 Flask test client 撰寫保留、忙碌 409、取消後 204 的失敗測試，再實作 `jobs.py` 單一任務登錄
 - 阻塞：無
 
 ## 變更、決策與改善紀錄
 
+- [CR-001](changes/CR-001.md) 拒絕縮放後短邊不足 7 像素的影片｜已完成｜W0028
 - [ADR-001](decisions/ADR-001.md) 本機單一 Flask 程序＋spawn 分析子程序＋NDJSON 串流｜已採用｜W0001
 - [ADR-002](decisions/ADR-002.md) 範圍分為展示必備層與延伸層｜已採用｜W0001
 <!-- project-pilot:end -->
@@ -75,6 +76,10 @@
 | 低可辨識度 | 修改後看不出變化的版本；看得出變化但兩側活動不足者不算 | `is_low_discernibility` |
 | 選位問題 | 未採用最佳修改位置的原因：兩側活動不足或看不出變化 | `placement_issue` |
 | 位置已確認 | 重新解碼後，能從畫面排除答案前後各差一幀 | `is_position_confirmed` |
+| 影格組 | 一對相鄰影格，數量為 N−1；曲線陣列索引 `j` 對應接點 `frame = j + 1` | `pair` |
+| 無法判定區間 | 分不出自然靜止與凍結，或無法建立局部門檻的影格區間，不算檢出 | `undetermined_intervals` |
+| 邊界候選 | 與凍結起點或恢復點重合的刪幀候選，只註記、不列為刪幀 | `boundary_candidates` |
+| 壓縮殘差 | 凍結起訖處因影片壓縮而略有變化的影格，最多 3 組，計入凍結區間 | `freeze_residue_*` |
 
 ### 外部依賴、限制與假設
 
@@ -119,7 +124,7 @@ YouTube 或遠端網址、攝影機錄製、帳號、資料庫、歷史紀錄、
 ### R01 影片輸入與驗證（必備）
 
 - 使用者、觸發與前置：本機使用者選擇或拖曳一部影片。
-- 主流程：前端檢查大小（≤ 209,715,200 bytes）與可播放性，以 `URL.createObjectURL` 預覽，顯示檔名、容量、解析度、FPS、長度、影格數（未確認顯示「讀取中」）、實際運算裝置及「每次均執行兩種光流，CPU 分析時間可能較長」。後端獨立以 PyAV 檢查容器、H.264、視訊軌、長度 ≤ 120 秒、有效影格 ≥ 17、以有理數 FPS 與 PTS 判斷 CFR（容許時間基準量化誤差，29.97 不誤判）。以顯示順序、`pts_s[i] = (PTS[i] − PTS[0]) × time_base` 建立時間軸；長邊等比例縮至 320（不放大），產生 RGB 與灰階。
+- 主流程：前端檢查大小（≤ 209,715,200 bytes）與可播放性，以 `URL.createObjectURL` 預覽，顯示檔名、容量、解析度、FPS、長度、影格數（未確認顯示「讀取中」）、實際運算裝置及「每次均執行兩種光流，CPU 分析時間可能較長」。後端獨立以 PyAV 檢查容器、H.264、視訊軌、長度 ≤ 120 秒、有效影格 ≥ 17、縮放後短邊 ≥ 7 像素（CR-001）、以有理數 FPS 與 PTS 判斷 CFR（容許時間基準量化誤差，29.97 不誤判）。以顯示順序、`pts_s[i] = (PTS[i] − PTS[0]) × time_base` 建立時間軸；長邊等比例縮至 320（不放大），產生 RGB 與灰階。
 - 替代與失敗流程：損毀、無視訊軌、時間戳無法對齊、VFR、非 H.264 MP4、超過容量或長度、影格不足，回對應錯誤碼與繁中提示（可轉成固定幀率 H.264 MP4）；不自動補幀或重新取樣。
 - 可觀察結果：30、29.97、25 FPS 測試片得到 N 個遞增時間戳與 N−1 組相鄰影格；VFR 片被拒絕並顯示轉檔提示。
 - 目前實作與證據：後端部分已實作於 `detectors/video.py`（`probe_video`、`iter_frames`）、`detectors/mp4.py`（分段檔結尾檢查）、`detectors/limits.py` 與 `detectors/errors.py`；原實作人工驗收通過（W0014），審查修正後 `tests/detectors/test_video.py` 81 項通過（W0020），待 P04 人工驗收；容量檢查屬 P06，前端部分屬 P07，尚未實作。
@@ -128,25 +133,25 @@ YouTube 或遠端網址、攝影機錄製、帳號、資料庫、歷史紀錄、
 
 - 使用者、觸發與前置：分析開始，模型權重已準備。
 - 主流程：同一批縮放影格逐對執行 Farneback（`pyr_scale=0.5, levels=3, winsize=15, iterations=3, poly_n=5, poly_sigma=1.2, flags=0`）與 RAFT Small（`model.eval()`、`inference_mode`、配套 `weights.transforms()`、邊緣延伸填補至高寬 ≥128 且為 8 的倍數、取最後一次迭代、裁掉填補區），各產生 `motion` 序列。各管線對 `diff`、`1−ssim`、`motion` 計算前後各 15 個接點（排除自身）的 median／MAD 局部基準，尖峰條件 `x > m + max(5×MAD, min_delta)`；必須同時命中自身 motion 與共用 1−SSIM 尖峰，diff 僅輔助。與凍結起點／恢復點重合者註記為邊界不列刪幀；其餘相差 ≤ 2 幀歸群，以兩必要特徵 `(x−m)/max(5×MAD,min_delta)` 較小值為分數取最高、同分取最早。參數集中於 `config.py`。
-- 替代與失敗流程：有效鄰居少於 15 不補零，標示該處證據不足；CUDA 失敗或記憶體不足改用 CPU 重新完成 RAFT 並記錄；CPU 也失敗則整體 `failed`，不交付單方法結果；不得以傳統光流冒充 RAFT、不跳幀。
+- 替代與失敗流程：有效鄰居少於 15 不補零，標示該處證據不足；CUDA 失敗或記憶體不足改用 CPU 從第一組影格重新完成 RAFT 並記錄；CPU 也失敗則整體 `failed`，不交付單方法結果；不得以傳統光流冒充 RAFT、不跳幀。
 - 可觀察結果：已知刪 15 幀的測試片，結果同時列出 `methods.farneback` 與 `methods.raft_small` 的事件、三項證據值與門檻、光流耗時；兩方法同接點不相加。
-- 目前實作與證據：尚未實作；P02、P05。
+- 目前實作與證據：已實作於 `detectors/flow.py`、`detectors/events.py`、`detectors/analyzer.py`，RAFT 使用 RGB、Farneback 使用灰階；`tests/detectors/` 通過（W0025），真實 RAFT 於 CPU 檢出合成刪 15 幀片的接點，P05 人工驗收通過 W0028。凍結邊界上的候選另列 `boundary_candidates`。CUDA 與實拍影片未實測，門檻為未校準的初始值。
 
 ### R03 共用疑似凍結偵測（必備）
 
 - 使用者、觸發與前置：分析中逐對取得 `diff`、`ssim`。
-- 主流程：`diff ≤ τd` 且 `ssim ≥ τs` 為低變化接點；連續低變化接點 `a..b` 至少 4 組，對應影格 `[a−1, b+1)`、長度 `b−a+2 ≥ 5`；片尾結算。前後各 15 個接點（排除進出接點），任一側至少 5 個有效接點且其中至少 3 個 `diff > τd` 且 `ssim < τs` 才有活動支持；只有單側標原因；兩側不足記待確認區間不算檢出。光流不是必要條件。
+- 主流程：`diff ≤ τd` 且 `ssim ≥ τs` 為低變化接點；連續低變化接點 `a..b` 至少 4 組，對應影格 `[a−1, b+1)`、長度 `b−a+2 ≥ 5`；片尾結算。前後各 15 個接點（排除進出接點），任一側至少 5 個有效接點且其中至少 3 個 `diff > τd` 且 `ssim < τs` 才有活動支持；只有單側標原因；兩側不足記無法判定區間不算檢出。低變化段外側最多 3 組壓縮殘差若緊接明顯變化，併入凍結區間，使起訖對齊實際接點。光流不是必要條件。
 - 替代與失敗流程：整片無符合活動條件的視窗且無事件 → `insufficient_evidence`。
 - 可觀察結果：凍結 `[100,115)` 的 30 FPS 片得到 `start_frame=100`、`end_frame_exclusive=115`、0.5 秒。
-- 目前實作與證據：尚未實作；P05。
+- 目前實作與證據：已實作於 `detectors/features.py`、`detectors/events.py`，片頭、片尾、單側活動與兩側不足皆有測試（W0025），P05 人工驗收通過 W0028；兩側不足者列入 `shared.undetermined_intervals`。
 
 ### R04 結果狀態與用語（必備）
 
 - 使用者、觸發與前置：分析完成或失敗。
-- 主流程：`suspected`「偵測到疑似異常」、`none_detected`「未發現明顯異常」、`insufficient_evidence`「畫面變化不足，無法可靠判斷」、失敗「分析未完成」（以 `error` 事件傳達）。另列局部無法判定區間。刪幀時間是修改後影片兩幀的接合位置。
+- 主流程：`suspected`「偵測到疑似異常」、`none_detected`「未發現明顯異常」、`insufficient_evidence`「畫面變化不足，無法可靠判斷」、失敗「分析未完成」（以 `error` 事件傳達）。另列無法判定區間。刪幀時間是修改後影片兩幀的接合位置。
 - 替代與失敗流程：任一必要方法失敗、無法解碼或清理失敗不得顯示成功結論；串流未收到終止事件即視為失敗。
 - 可觀察結果：一方法拋錯時前端顯示「分析未完成」，不顯示「未發現明顯異常」。
-- 目前實作與證據：尚未實作；P05、P07。
+- 目前實作與證據：後端狀態判定已實作於 `detectors/events.py` 與 `detectors/analyzer.py`，可用 `python -m detectors.analyzer <影片>` 輸出（W0025），P05 人工驗收通過 W0028；前端顯示屬 P07，尚未實作。
 
 ### R05 單一任務 API 與分析進度串流（必備）
 
@@ -241,7 +246,7 @@ Flask 程序（app.py：路由、同源檢查、no-store；jobs.py：單一任�
 | `DELETE /api/jobs/{id}` | 取消並清理 | `202` 清理中；`204` 已清理 | `500` 清理失敗；未知 ID 顯示無法確認 |
 
 - 只允許同源請求（檢查 `Origin`／`Sec-Fetch-Site`，跨源拒絕）；串流與頁面 `Cache-Control: no-store`；不提供查詢舊結果、下載影片或伺服器截圖的 API。
-- NDJSON 事件：`progress`（`stage`、`completed_pairs`、`total_pairs`、`elapsed_s`、`device`）、心跳、`result`（`data`）、`cancelled`、`error`（`code`、`message`）。`result.data` 欄位：`status`、`video`（`width, height, fps, frame_count, duration_s, pts_s`）、`shared`（`diff`、`ssim`、門檻序列、`freeze_events`）、`methods.farneback`／`methods.raft_small`（`device, motion, thresholds, deletion_events, flow_elapsed_s, flow_pairs_per_second`）、`timing`（`total_analysis_s, model_load_s, preprocessing_s, analysis_fps`）、`warnings`。事件元素格式依計畫書 §5.2 範例。無法計算的門檻用 `null` 並附原因。
+- NDJSON 事件：`progress`（`stage`、`completed_pairs`、`total_pairs`、`elapsed_s`、`device`）、心跳、`result`（`data`）、`cancelled`、`error`（`code`、`message`）。`result.data` 欄位：`status`、`video`（`width, height, fps, frame_count, duration_s, pts_s`）、`shared`（`diff`、`ssim`、門檻序列、`freeze_events`）、`methods.farneback`／`methods.raft_small`（`device, motion, thresholds, deletion_events, flow_elapsed_s, flow_pairs_per_second`）、`timing`（`total_analysis_s, model_load_s, preprocessing_s, analysis_fps`）、`warnings`。事件元素格式依計畫書 §5.2 範例。無法計算的門檻用 `null` 並附原因。P05 另新增欄位：`shared.undetermined_intervals`（無法判定區間，格式同凍結事件，`kind` 為 `undetermined`）、`methods.*.boundary_candidates`（與凍結邊界重合、不列為刪幀的候選）、證據元素的 `operator`。`stage` 值為 `validating`、`preparing_model`、`analysis`、`summarizing`，驗證階段的 `total_pairs` 為 `null`。
 - 列舉值小寫蛇形；錯誤 `code` 大寫蛇形（API-08、API-02 已依計畫書指定）。
 
 ### 契約 CT-001
@@ -306,9 +311,10 @@ Flask 程序（app.py：路由、同源檢查、no-store；jobs.py：單一任�
 | R01 | [P03](phases/P03.md)；P01 | P03-T01、P03-T02、P03-T03 探測驗證、解碼時間軸、錯誤碼 | `detectors/video.py`、`detectors/errors.py` | P03-AC01、P03-AC02、P03-AC03 時間軸、拒絕條件、縮放 | 自動測試通過 W0013，人工驗收通過 W0014 |
 | R01 | [P04](phases/P04.md)；P03 | P04-T05 P03 審查修正 | `detectors/video.py`、`detectors/mp4.py`、`detectors/errors.py`、`detectors/limits.py` | P04-AC04、P04-AC05 轉封裝、剪尾、截斷、尺寸與錯誤原因 | 自動測試通過 W0020，人工驗收通過 W0023 |
 | R08 | [P04](phases/P04.md)；P03 | P04-T01、P04-T02、P04-T03、P04-T04 產生器、分組、重解碼驗證、幀號片 | `experiments/generate_test.py`、`experiments/frame_clips.py` | P04-AC01、P04-AC02、P04-AC03 標註正確、可重現、答案隔離 | 自動測試通過 W0022（W0016、W0018 經審查退回），人工驗收通過 W0023 |
-| R02 | [P05](phases/P05.md)；P02、P03 | P05-T02、P05-T03 刪幀判定與分析串接 | `detectors/events.py`、`detectors/analyzer.py` | P05-AC01、P05-AC04、P05-AC05 尖峰與合併、真實 CPU 端到端、方法失敗 | 未測 |
-| R03 | [P05](phases/P05.md)；P03 | P05-T01、P05-T02 共用特徵與凍結判定 | `detectors/features.py`、`detectors/events.py` | P05-AC02、P05-AC03 凍結長度與片尾、活動不足 | 未測 |
-| R04 | [P05](phases/P05.md)；P02、P03 | P05-T02、P05-T03、P05-T04 狀態判定、JSON 安全、CLI | `detectors/analyzer.py`、`config.py` | P05-AC03、P05-AC04、P05-AC05 證據不足、結構完整、失敗與取消 | 未測 |
+| R01 | [P05](phases/P05.md)；P03 | P05-T05 拒絕極窄影片（CR-001） | `detectors/video.py`、`detectors/errors.py` | P05-AC06、P05-AC07 過窄拒絕、7 像素可分析 | 自動測試通過 W0027，人工驗收通過 W0028 |
+| R02 | [P05](phases/P05.md)；P02、P03 | P05-T02、P05-T03 刪幀判定與分析串接 | `detectors/events.py`、`detectors/analyzer.py` | P05-AC01、P05-AC04、P05-AC05 尖峰與合併、真實 CPU 端到端、方法失敗 | 自動測試通過 W0027，人工驗收通過 W0028 |
+| R03 | [P05](phases/P05.md)；P03 | P05-T01、P05-T02 共用特徵與凍結判定 | `detectors/features.py`、`detectors/events.py` | P05-AC02、P05-AC03 凍結長度與片尾、活動不足 | 自動測試通過 W0027，人工驗收通過 W0028 |
+| R04 | [P05](phases/P05.md)；P02、P03 | P05-T02、P05-T03、P05-T04 狀態判定、JSON 安全、CLI | `detectors/analyzer.py`、`config.py` | P05-AC03、P05-AC04、P05-AC05 證據不足、結構完整、失敗與取消 | 自動測試通過 W0027，人工驗收通過 W0028 |
 | R05 | [P06](phases/P06.md)；P05 | P06-T02、P06-T03 路由、串流與 CT-001 | `app.py`、`static/js/ndjson.js`、`tests/contracts/`、`tests/js/` | P06-AC01、P06-AC02、P06-AC04 串流成功、錯誤碼、契約雙方 | 未測 |
 | R06 | [P06](phases/P06.md)；P05 | P06-T01、P06-T04 任務管理、取消清理、時限常數 | `jobs.py`、`config.py` | P06-AC01、P06-AC03、P06-AC05 成功清理、取消時限、斷線與啟動清理 | 未測 |
 | N02 | [P06](phases/P06.md)；P05 | P06-T02 同源、no-store、上傳限制、日誌 | `app.py` | P06-AC01、P06-AC02、P06-AC05 結果前刪檔、跨源拒絕與超限、斷線清理 | 未測 |
@@ -405,6 +411,11 @@ P09 納入計畫書 §8.1 全部驗收清單：真實雙光流、錯誤訊息、
 
 ### 規格演進與實作證據
 
+- W0028：使用者確認「驗收通過」，P05-AC01～P05-AC07 全部通過，P05 由待驗收改為已完成；CR-001 結案；需求正文不變，只更新 R01～R04 的驗收證據；P06 仍未取得開工授權。
+- W0027：P05 審查修正完成並重新送驗。R01 依 CR-001 拒絕極窄影片；R02 載明改用 CPU 時從第一組影格重算；R03 增加壓縮殘差併入規則，修正編碼影片的凍結終點提早與恢復點誤報；第 1 章名詞表增列四項並統一「無法判定區間」用語；CT-001 不變。
+- W0026：P05 依程式碼審查退回修正；CR-001 核准，R01 增加「縮放後短邊 ≥ 7 像素」的驗證條件，取代計畫書 §4.2 的警告；R02、R03、R04 需求正文不變；CT-001 不變。
+- W0025：R02、R03、R04 後端完成並送驗；需求正文與驗收條件不變。第 5 章依「允許新增欄位」補記 `undetermined_intervals`、`boundary_candidates`、`operator` 與 `stage` 值，CT-001 不變；RAFT 輸入由灰階改為 RGB，修正與計畫書 §4.3 的落差。
+- W0024：使用者授權 P05，P05 由待開始進入進行中；依既有 R02、R03、R04 與 P05-T01～P05-T04、P05-AC01～P05-AC05 實作，需求及驗收條件維持 V1；片頭凍結案例依計畫書 §7.1 補測；`detectors/analyzer.py` 可用 `json.dumps` 輸出，仍不得讀檔或解析 JSON。
 - W0023：使用者確認「驗收通過」，P04-AC01～P04-AC05 全部通過，P04 由待驗收改為已完成；需求正文不變，只更新 R01 追溯修正與 R08 的驗收證據；P05 仍未取得開工授權。
 - W0022：R08 第二次審查修正完成並重新送驗；需求正文與驗收條件不變。選位先求看得出變化，再退而求其次；低可辨識度只指看不出變化；答案位置無法從畫面排除差一幀時明確標示，不視為驗證失敗；第 1 章名詞表增列五個答案檔與 manifest 名詞；答案檔版本清單鍵改為 `versions`；R01 只新增 `VideoInfo.nominal_rate`，行為不變。
 - W0021：P04 依第二次程式碼審查退回修正；需求範圍與驗收條件不變。R08「低可辨識度」維持 W0017 的解讀，只指修改後看不出變化的版本；看得出變化但兩側活動不足者另記理由，不列低可辨識度。

@@ -181,6 +181,8 @@ def test_frames_are_yielded_in_display_order(tmp_path: Path) -> None:
             id="gap_with_coarse_time_base",
         ),
         pytest.param({"frame_count": 16}, ErrorCode.VIDEO_TOO_SHORT, id="sixteen_frames"),
+        pytest.param({"size": (640, 12)}, ErrorCode.FRAME_TOO_NARROW, id="six_pixels_high"),
+        pytest.param({"size": (12, 640)}, ErrorCode.FRAME_TOO_NARROW, id="six_pixels_wide"),
         pytest.param(
             {"frame_count": 1201, "rate": Fraction(10), "size": (64, 64)},
             ErrorCode.VIDEO_TOO_LONG,

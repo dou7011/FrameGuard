@@ -6,8 +6,9 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from detectors.console import print_file_error, use_utf8_output
 from experiments.encoding import encode_h264
-from scripts.console import print_file_error, use_utf8_output
+from experiments.reasons import OUTPUT_FILE_ADVICE
 
 CLIP_RATES = {
     "frame_number_25.mp4": Fraction(25),
@@ -65,7 +66,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         paths = write_frame_clips(args.output)
     except OSError as error:
-        print_file_error(error)
+        print_file_error(error, OUTPUT_FILE_ADVICE)
         return 1
     for path in paths:
         print(f"已產生 {path.name}")

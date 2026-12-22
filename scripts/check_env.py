@@ -2,7 +2,7 @@ import shutil
 import subprocess
 import sys
 
-from scripts.console import use_utf8_output
+from detectors.console import use_utf8_output
 
 
 def inspect_tool_version(tool: str) -> tuple[str, bool]:

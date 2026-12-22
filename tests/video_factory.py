@@ -59,6 +59,14 @@ def paint_small_walker(index: int, width: int, height: int) -> np.ndarray:
     return gray_to_rgb(gray)
 
 
+def paint_textured_walker(index: int, width: int, height: int) -> np.ndarray:
+    gray = grainy_background(index, width, height)
+    texture = np.random.default_rng(5).integers(150, 230, (height // 3, width // 10))
+    left = 5 + index * 3 // 2
+    gray[height // 3 : height // 3 * 2, left : left + width // 10] = texture
+    return gray_to_rgb(gray)
+
+
 def paint_slow_grainy_walker(index: int, width: int, height: int) -> np.ndarray:
     gray = grainy_background(index, width, height)
     left = 20 + index // 5

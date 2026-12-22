@@ -10,12 +10,13 @@ from pathlib import Path
 
 import numpy as np
 
+from detectors.console import print_file_error, use_utf8_output
 from detectors.video import iter_full_size_images
 from experiments.dataset import VARIANTS, Dataset, Variant, Version, VersionStatus
 from experiments.edits import source_indices
 from experiments.encoding import encode_h264
 from experiments.placement import Placement, choose_placement
-from experiments.reasons import Reason, ReasonCode
+from experiments.reasons import OUTPUT_FILE_ADVICE, Reason, ReasonCode
 from experiments.sources import (
     SourceFrames,
     inspect_sources,
@@ -25,7 +26,6 @@ from experiments.sources import (
 )
 from experiments.splits import Split, assign_splits
 from experiments.verification import verify_video
-from scripts.console import print_file_error, use_utf8_output
 
 DEFAULT_SEED = 42
 DEFAULT_TUNE_SOURCES = 5
@@ -176,7 +176,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(str(error), file=sys.stderr)
         return 1
     except OSError as error:
-        print_file_error(error)
+        print_file_error(error, OUTPUT_FILE_ADVICE)
         return 1
 
     _print_summary(dataset)

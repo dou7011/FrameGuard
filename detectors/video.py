@@ -10,7 +10,7 @@ import numpy as np
 from av.stream import Disposition
 
 from detectors.errors import ErrorCode, VideoError
-from detectors.limits import MAX_DURATION_S, MIN_FRAME_COUNT
+from detectors.limits import MAX_DURATION_S, MIN_ANALYSIS_SHORT_EDGE, MIN_FRAME_COUNT
 from detectors.mp4 import is_missing_fragment_index
 
 ANALYSIS_LONG_EDGE = 320
@@ -170,6 +170,11 @@ def _resolve_frame_rate(
     return 1 / (measured_period * time_base)
 
 
+def _analysis_size(width: int, height: int) -> tuple[int, int]:
+    scale = min(1, ANALYSIS_LONG_EDGE / max(width, height))
+    return max(1, round(width * scale)), max(1, round(height * scale))
+
+
 def probe_video(path: Path) -> VideoInfo:
     pts: list[int] = []
     width = height = 0
@@ -179,6 +184,8 @@ def probe_video(path: Path) -> VideoInfo:
         for frame in _decode_frames(stream):
             if not pts:
                 width, height = _display_size(frame)
+                if min(_analysis_size(width, height)) < MIN_ANALYSIS_SHORT_EDGE:
+                    raise VideoError(ErrorCode.FRAME_TOO_NARROW)
             pts.append(frame.pts)
             if (pts[-1] - pts[0]) * time_base >= MAX_DURATION_S:
                 raise VideoError(ErrorCode.VIDEO_TOO_LONG)
@@ -202,10 +209,9 @@ def probe_video(path: Path) -> VideoInfo:
 def _scaled_rgb(frame: av.VideoFrame) -> np.ndarray:
     rgb = _upright_rgb(frame)
     height, width = rgb.shape[:2]
-    scale = ANALYSIS_LONG_EDGE / max(width, height)
-    if scale >= 1:
+    size = _analysis_size(width, height)
+    if size == (width, height):
         return rgb
-    size = (max(1, round(width * scale)), max(1, round(height * scale)))
     return cv2.resize(rgb, size, interpolation=cv2.INTER_AREA)
 
 

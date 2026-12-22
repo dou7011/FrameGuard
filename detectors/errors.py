@@ -1,6 +1,6 @@
 from enum import StrEnum
 
-from detectors.limits import MAX_DURATION_S, MIN_FRAME_COUNT
+from detectors.limits import MAX_DURATION_S, MIN_ANALYSIS_SHORT_EDGE, MIN_FRAME_COUNT
 
 
 class ErrorCode(StrEnum):
@@ -12,6 +12,7 @@ class ErrorCode(StrEnum):
     VFR_UNSUPPORTED = "VFR_UNSUPPORTED"
     VIDEO_TOO_LONG = "VIDEO_TOO_LONG"
     VIDEO_TOO_SHORT = "VIDEO_TOO_SHORT"
+    FRAME_TOO_NARROW = "FRAME_TOO_NARROW"
     FRAGMENTS_INCOMPLETE = "FRAGMENTS_INCOMPLETE"
     DECODE_FAILED = "DECODE_FAILED"
 
@@ -25,6 +26,10 @@ ERROR_MESSAGES: dict[ErrorCode, str] = {
     ErrorCode.VFR_UNSUPPORTED: "不支援可變幀率影片，請先轉成固定幀率 H.264 MP4。",
     ErrorCode.VIDEO_TOO_LONG: f"影片超過 {MAX_DURATION_S} 秒，請剪短後再試。",
     ErrorCode.VIDEO_TOO_SHORT: f"影片有效影格少於 {MIN_FRAME_COUNT} 幀，請選擇較長的影片。",
+    ErrorCode.FRAME_TOO_NARROW: (
+        f"影片畫面過於狹長，縮小分析後短邊不足 {MIN_ANALYSIS_SHORT_EDGE} 像素，"
+        "請裁切或改用長寬比較接近的影片。"
+    ),
     ErrorCode.FRAGMENTS_INCOMPLETE: (
         "分段式 MP4 缺少結尾資訊，檔案可能不完整，請重新取得檔案，或先轉成固定幀率 H.264 MP4。"
     ),

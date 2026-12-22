@@ -2,12 +2,15 @@ import hashlib
 import math
 import os
 import warnings
+import zipfile
 from pathlib import Path
 
 import cv2
 import numpy as np
 import torch
 from torchvision.models.optical_flow import Raft_Small_Weights, raft_small
+
+RGB_CHANNELS = 3
 
 
 class ModelNotReadyError(RuntimeError):
@@ -39,12 +42,22 @@ def _load_raft_state_dict() -> dict[str, torch.Tensor]:
         raise ModelNotReadyError(
             "MODEL_NOT_READY：RAFT Small 權重尚未準備。請執行 python -m scripts.prepare_model"
         )
-    return torch.hub.load_state_dict_from_url(
-        Raft_Small_Weights.DEFAULT.url,
-        map_location="cpu",
-        check_hash=True,
-        progress=False,
-    )
+    try:
+        if not zipfile.is_zipfile(cache_path):
+            raise EOFError("權重檔不是完整的 PyTorch 檔案")
+        return torch.hub.load_state_dict_from_url(
+            Raft_Small_Weights.DEFAULT.url,
+            map_location="cpu",
+            check_hash=True,
+            progress=False,
+            file_name=cache_path.name,
+        )
+    except (OSError, EOFError, RuntimeError) as error:
+        raise ModelNotReadyError(
+            "MODEL_NOT_READY：RAFT Small 權重無法讀取或已損壞。"
+            f"請刪除 TorchVision 快取中的 {cache_path.name}，"
+            "再執行 python -m scripts.prepare_model"
+        ) from error
 
 
 def choose_device(requested: str | torch.device | None = None) -> torch.device:
@@ -76,6 +89,22 @@ def _validate_grayscale_pair(previous: np.ndarray, current: np.ndarray) -> None:
         raise ValueError("前後影格尺寸必須相同")
 
 
+def _validate_raft_pair(previous: np.ndarray, current: np.ndarray) -> None:
+    is_gray = previous.ndim == 2
+    is_rgb = previous.ndim == 3 and previous.shape[2] == RGB_CHANNELS
+    if not (is_gray or is_rgb):
+        raise ValueError("RAFT 影格必須是灰階或三通道 RGB 影像")
+    if previous.shape != current.shape:
+        raise ValueError("前後影格尺寸必須相同")
+
+
+def _to_rgb_tensor(image: np.ndarray) -> torch.Tensor:
+    tensor = torch.from_numpy(image)
+    if image.ndim == 2:
+        return tensor.unsqueeze(0).repeat(RGB_CHANNELS, 1, 1)
+    return tensor.permute(2, 0, 1)
+
+
 def compute_farneback(previous: np.ndarray, current: np.ndarray) -> float:
     _validate_grayscale_pair(previous, current)
     previous_gray = previous if previous.dtype == np.uint8 else previous.astype(np.uint8)
@@ -100,12 +129,12 @@ def compute_farneback(previous: np.ndarray, current: np.ndarray) -> float:
 
 
 def _pad_to_raft_size(image: np.ndarray) -> tuple[np.ndarray, int, int]:
-    height, width = image.shape
+    height, width = image.shape[:2]
     target_height = max(128, math.ceil(height / 8) * 8)
     target_width = max(128, math.ceil(width / 8) * 8)
     if (height, width) == (target_height, target_width):
         return image, height, width
-    padded = np.empty((target_height, target_width), dtype=image.dtype)
+    padded = np.empty((target_height, target_width, *image.shape[2:]), dtype=image.dtype)
     padded[:height, :width] = image
     for row in range(height, target_height):
         padded[row, :width] = padded[height - 1, :width]
@@ -131,8 +160,8 @@ class RaftRunner:
         current_padded, _, _ = _pad_to_raft_size(current)
 
         transform = Raft_Small_Weights.DEFAULT.transforms()
-        image1 = torch.from_numpy(previous_padded).unsqueeze(0).repeat(3, 1, 1)
-        image2 = torch.from_numpy(current_padded).unsqueeze(0).repeat(3, 1, 1)
+        image1 = _to_rgb_tensor(previous_padded)
+        image2 = _to_rgb_tensor(current_padded)
         image1, image2 = transform(image1, image2)
         image1 = image1.unsqueeze(0).to(device)
         image2 = image2.unsqueeze(0).to(device)
@@ -151,7 +180,7 @@ class RaftRunner:
         return value
 
     def compute(self, previous: np.ndarray, current: np.ndarray) -> float:
-        _validate_grayscale_pair(previous, current)
+        _validate_raft_pair(previous, current)
         try:
             return self._compute_with_model(self.model, previous, current, self.device)
         except (RuntimeError, torch.cuda.OutOfMemoryError) as error:

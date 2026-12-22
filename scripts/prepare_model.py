@@ -6,8 +6,8 @@ import numpy as np
 import torch
 from torchvision.models.optical_flow import Raft_Small_Weights
 
+from detectors.console import use_utf8_output
 from detectors.flow import RaftRunner, _cache_path
-from scripts.console import use_utf8_output
 
 
 def main() -> int:

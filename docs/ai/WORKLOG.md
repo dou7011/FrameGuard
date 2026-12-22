@@ -420,3 +420,96 @@
 - 人工決定：通過
 - 驗收依據：使用者於 2026-12-22 明確回覆「驗收通過」；回覆未附各步驟的操作結果或實拍影片資訊
 - 交接：P04 已人工簽收完成；P04 變更仍未提交；P05 仍為待開始，未取得開工授權不得實作
+
+## W0024 P05 開始實作共用特徵、事件判定與分析核心
+
+- 時間與工作者：2026-12-22T13:39+08:00，Claude Code（P05 實作工作階段）
+- 開工確認：P05 使用者於 2026-12-22 明確回覆「授權 P05 開工」，範圍為 P05-T01～P05-T04 及 P05-AC01～P05-AC05
+- 任務與狀態：P05 由待開始改為進行中；目前進行 P05-T01
+- 規格確認：V1 沿用，未變更需求與驗收條件
+- 影響階段：P04、P05
+- 異動規則：無
+- 規則待辦：無
+- 管理項目：無新增案件
+- 變更與原因：登記開工授權，尚無程式變更；使用者選擇「只放行 json.dumps」，解決 P05-T04 命令列輸出與 P04 答案隔離測試的衝突；片頭凍結依計畫書 §7.1 補測
+- 工作區：main;head=6f0898b;working_tree=docs-only
+- 關卡結果：尚未執行 P05 品質關卡
+- 驗證：開工前 sync --check 與 --ready 通過；既有 pytest 166 項通過（79 秒）；尚無 P05 測試或實作證據
+- 人工決定：無
+- 驗收依據：P05-AC01～P05-AC05 尚未執行
+- 交接：下一步先寫 `tests/detectors/test_features.py` 失敗測試，再實作 `detectors/features.py`
+
+## W0025 P05 完成實作與自動驗收、等待人工驗收
+
+- 時間與工作者：2026-12-22T13:56+08:00，Claude Code（P05 實作工作階段）
+- 任務與狀態：P05-T01～P05-T04 已落實；P05-AC01～P05-AC05 已有自動測試證據；P05 由進行中改為待驗收
+- 開工確認：P05 沿用 W0024 使用者授權範圍
+- 規格確認：V1 沿用，未變更需求與驗收條件
+- 影響階段：P02、P04、P05、P06、P07、P08
+- 異動規則：無
+- 規則待辦：無
+- 管理項目：無新增案件
+- 變更與原因：新增 `config.py`（判定參數）、`detectors/features.py`、`detectors/events.py`、`detectors/analyzer.py`（含命令列入口）及 `tests/detectors/` 三個測試檔；`detectors/flow.py` 的 RAFT 增收 RGB，因計畫書 §4.1、§4.3 規定而 P02 只收灰階；`tests/experiments/test_generate.py` 隔離檢查依 W0024 決定調整；`tests/video_factory.py` 增加紋理行人；`pyproject.toml` 登記 `real_raft` 標記；README 增加命令列分析說明
+- 工作區：main;head=6f0898b;working_tree=modified;code=8e64dd069b7f;python=3.11.9;av=15.1.0;ffmpeg=9.1
+- 關卡結果：{"baseline":"main;head=6f0898b;working_tree=modified;code=8e64dd069b7f;python=3.11.9;av=15.1.0;ffmpeg=9.1","config":"836ad64090a7247c8e7b2e6801d648339f31d076ea592c2ddc4816294b2b908f","contracts":[],"checks":[{"name":"Ruff lint","cwd":".","argv":["ruff","check","."],"exitCode":0},{"name":"Ruff format","cwd":".","argv":["ruff","format","--check","."],"exitCode":0},{"name":"Biome","cwd":".","argv":["npx","--yes","@biomejs/biome@2.3.10","check","static/js","tests/js"],"exitCode":0},{"name":"pytest","cwd":".","argv":["python","-m","pytest"],"exitCode":0},{"name":"node test","cwd":".","argv":["node","--test","tests/js/"],"exitCode":0}],"time":"2026-12-22T05:51:46.458744+00:00"}
+- 驗證：紅燈特徵與判定 34 項、分析核心 22 項、RGB 輸入 3 項、隔離檢查 3 項失敗，皆為行為未實作；判定測試中 1 項因測試資料錯誤而修正資料，規則未改；綠燈完整 pytest 242 項通過（關卡內 165 秒），Ruff、Ruff format、Biome、node test 通過；命令列以真實 RAFT 於 CPU 執行 4 部 50 幀 160×96 合成片：正常片無誤報、刪 15 幀兩方法皆檢出第 25 幀、凍結檢出 [27,40)（答案 [25,40)）、燒錄幀號方塊閃動的片未檢出刪幀且 RAFT 有 2 處誤報，每部約 21 秒；另以 Farneback（RAFT 以固定值代替）執行 170 幀小人物片 7 種修改，三種刪幀皆落在第 70 幀，三種凍結皆檢出；CUDA、macOS、Linux 與實拍影片未實測
+- 已知限制：參數為初始值，待 P08 校準；每 5 幀才移動 1 像素的物體大量誤報刪幀與凍結；邊緣模糊的慢速移動，Farneback 漏報刪 5 幀（刪 15、30 幀與凍結因量測逾時未跑）；恢復點後不足 15 幀即到片尾時，局部門檻偏低會多報刪幀；凍結 30、60 幀的小人物片在第 57 幀各有 1 處誤報；凍結起點可能因壓縮晚 2～5 幀；`probe_video` 執行期間無法取消，留待 P06 處理
+- 人工決定：無
+- 驗收依據：P05-AC01～P05-AC05 自動測試證據已保存；人工簽收仍未確認
+- 人工步驟：一、執行 `python -m experiments.frame_clips --output datasets/frame_clips` 或自備一部短片；二、執行 `python -m detectors.analyzer 影片.mp4 > result.json`，預期畫面顯示已完成對數，結束後 JSON 含 `methods.farneback`、`methods.raft_small` 與 `shared.freeze_events`；三、對不存在的檔案執行，預期顯示「無法讀取影片」且沒有 JSON
+- 交接：變更全部未提交；等待組長人工驗收 P05，未取得確認前不得標已完成或開啟 P06
+
+## W0026 P05 依程式碼審查退回修正
+
+- 時間與工作者：2026-12-22T14:01+08:00，Claude Code（P05 審查修正工作階段）
+- 任務與狀態：P05 由待驗收改為需修改；重開 P05-T01～P05-T04 與 P05-AC01～P05-AC05；依 CR-001 新增 P05-T05、P05-AC06、P05-AC07
+- 開工確認：P05 使用者於 2026-12-22 審查報告後明確回覆「全部修正」，範圍為規範 9 項、規格 5 項發現，以及報告中說明會一併修正的權重下載問題
+- 規格確認：V1 使用者於 2026-12-22 核准 CR-001，R01 增加短邊限制；其餘需求與驗收條件沿用
+- 影響階段：P05、P06、P07
+- 異動規則：無
+- 規則待辦：無
+- 管理項目：CR-001
+- 變更與原因：審查以 HEAD 6f0898b 比較工作區，由使用者呼叫的技能啟動兩個唯讀審查代理；主要發現為編碼影片的凍結終點提早使恢復點誤報為刪幀、CUDA 失敗後混用兩種裝置的數值、系統錯誤原因顯示不正確、`ssim` 空值與 CT-001 不一致；審查代理測試時曾未經同意下載約 4 MB 的官方 RAFT 權重至暫存區，未進入專案或既有快取
+- 工作區：main;head=6f0898b;working_tree=modified;code=8e64dd069b7f
+- 驗證失效：W0025 關卡結果因即將修改判定、分析核心、影片驗證與權重載入而失效
+- 驗證：凍結 `[40,55)`、`[47,62)` 的快速移動合成片得終點 53、60，且第 55、62 幀誤報刪幀；只有雜湊檔名的權重快取會觸發下載；尚未修正
+- 人工決定：退回
+- 驗收依據：P05 尚未簽收
+- 交接：下一步先寫失敗測試再修正，完成後重跑關卡並重新送驗
+
+## W0027 P05 完成審查修正、等待人工驗收
+
+- 時間與工作者：2026-12-22T14:07+08:00，Claude Code（P05 審查修正工作階段）
+- 任務與狀態：P05-T01～P05-T05 與 P05-AC01～P05-AC07 驗證通過；P05 由需修改改為待驗收
+- 開工確認：P05 沿用 W0026 使用者授權範圍
+- 規格確認：V1 沿用 W0026 核准的 CR-001，其餘需求與驗收條件不變
+- 影響階段：P01、P02、P04、P05、P06、P07、P08
+- 異動規則：無
+- 規則待辦：無
+- 管理項目：CR-001
+- 變更與原因：凍結兩端最多 3 組壓縮殘差若緊接明顯變化即併入區間，不改既有門檻，因放寬門檻會把遠處小人物的正常移動當成靜止；RAFT 改用 CPU 後從第一組影格重算，不再混用兩種裝置的數值；`probe_video` 依 CR-001 拒絕極窄影片，`ssim` 不再有空值，並移除以警告文字判斷的寫法；權重損壞回報為模型問題，只從快取載入；讀檔錯誤顯示檔名與建議，其他失敗保留原始原因；`scripts/console.py` 移至 `detectors/console.py` 以消除雙向依賴；判定程式以 `_ChangeMap` 集中活動計算，分析流程拆成 `_Analysis`；名詞表增列四項；AC04 測試強制 CPU 且缺權重即失敗
+- 工作區：main;head=6f0898b;working_tree=modified;code=b2f1de8c1fed;python=3.11.9;av=15.1.0;ffmpeg=9.1
+- 關卡結果：{"baseline":"main;head=6f0898b;working_tree=modified;code=b2f1de8c1fed;python=3.11.9;av=15.1.0;ffmpeg=9.1","config":"836ad64090a7247c8e7b2e6801d648339f31d076ea592c2ddc4816294b2b908f","contracts":[],"checks":[{"name":"Ruff lint","cwd":".","argv":["ruff","check","."],"exitCode":0},{"name":"Ruff format","cwd":".","argv":["ruff","format","--check","."],"exitCode":0},{"name":"Biome","cwd":".","argv":["npx","--yes","@biomejs/biome@2.3.10","check","static/js","tests/js"],"exitCode":0},{"name":"pytest","cwd":".","argv":["python","-m","pytest"],"exitCode":0},{"name":"node test","cwd":".","argv":["node","--test","tests/js/"],"exitCode":0}],"time":"2026-12-22T06:06:48.785899+00:00"}
+- 驗證：紅燈 15 項，指令為 `python -m pytest tests/detectors/test_events.py tests/detectors/test_features.py`（5 項）、`python -m pytest tests/detectors/test_analyzer.py -m "not real_raft"`（5 項）、`python -m pytest tests/detectors/test_flow.py -k "cached or unreadable"`（3 項）、`python -m pytest tests/detectors/test_video.py -k "pixels or sixteen"`（2 項）；W0025 漏記的紅燈指令為 `tests/detectors/test_features.py` 與 `test_events.py`（34 項）、`test_analyzer.py`（22 項）、`test_flow.py -k "raft_keeps or raft_rejects"`（3 項）、`tests/experiments/test_generate.py -k "answer"`（3 項）；綠燈完整 pytest 262 項通過（關卡內 71 秒），其餘四項檢查通過；三種場景各 6 種凍結與 3 種刪幀的 130 幀編碼片（RAFT 以固定值代替）：凍結終點 18 個全對、起點 15 個全對且其餘差 1～2 幀，恢復點誤報由 2 個降為 0，刪幀 9 個皆檢出第 60 幀；CUDA、macOS、Linux 與實拍影片未實測
+- 已知限制：凍結離片頭或片尾不到 15 幀時，局部門檻受凍結段影響而多報刪幀，W0025 只揭露片尾；壓縮殘差超過 3 組時終點仍會提早；快取權重僅檢查格式完整，不重算雜湊；其餘同 W0025
+- 人工決定：無
+- 驗收依據：P05-AC01～P05-AC07 自動測試證據已保存；人工簽收仍未確認
+- 人工步驟：同 W0025，第三步的預期訊息改為「無法讀寫檔案 missing.mp4」並提示確認影片路徑
+- 交接：變更全部未提交；等待組長人工驗收 P05，未取得確認前不得標已完成或開啟 P06
+
+## W0028 P05 人工驗收通過
+
+- 時間與工作者：2026-12-22T14:09+08:00，Claude Code（人工驗收登記）
+- 任務與狀態：P05-T01～P05-T05 已全部完成；P05-AC01～P05-AC07 已人工驗收通過；P05 由待驗收改為已完成
+- 開工確認：P05 沿用 W0024 的開工授權與 W0026 的修正授權；本次人工決定不包含 P06 開工授權
+- 規格確認：V1 沿用，未變更需求與驗收條件
+- 影響階段：P04、P05、P06、P07
+- 異動規則：無
+- 規則待辦：無
+- 管理項目：CR-001
+- 變更與原因：依使用者明確回覆「驗收通過」登記簽收，CR-001 隨之結案；無程式變更
+- 工作區：main;head=6f0898b;working_tree=modified;code=b2f1de8c1fed
+- 驗證：程式、測試與設定檔雜湊與 W0027 相同；品質關卡沿用 W0027，本次僅文件變更，未重跑專案檢查；文件同步與一致性檢查
+- 人工決定：通過
+- 驗收依據：使用者於 2026-12-22 明確回覆「驗收通過」；回覆未附各步驟的操作結果或實拍影片資訊
+- 交接：P05 已人工簽收完成；P05 變更仍未提交；P06 仍為待開始，未取得開工授權不得實作
