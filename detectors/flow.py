@@ -1,0 +1,182 @@
+import hashlib
+import math
+import os
+import warnings
+from pathlib import Path
+
+import cv2
+import numpy as np
+import torch
+from torchvision.models.optical_flow import Raft_Small_Weights, raft_small
+
+
+class ModelNotReadyError(RuntimeError):
+    pass
+
+
+def _cache_path() -> Path:
+    weights = Raft_Small_Weights.DEFAULT
+    checkpoint_dir = Path(torch.hub.get_dir()) / "checkpoints"
+    plain_path = checkpoint_dir / os.path.basename(weights.url)
+    if plain_path.is_file():
+        return plain_path
+    url_hash = hashlib.sha256(weights.url.encode()).hexdigest()
+    filename = f"{url_hash}-{os.path.basename(weights.url)}"
+    return checkpoint_dir / filename
+
+
+def is_raft_cache_ready() -> bool:
+    return _cache_path().is_file()
+
+
+def _create_raft_model() -> torch.nn.Module:
+    return raft_small(weights=None, progress=False)
+
+
+def _load_raft_state_dict() -> dict[str, torch.Tensor]:
+    cache_path = _cache_path()
+    if not cache_path.is_file():
+        raise ModelNotReadyError(
+            "MODEL_NOT_READY：RAFT Small 權重尚未準備。請執行 python -m scripts.prepare_model"
+        )
+    return torch.hub.load_state_dict_from_url(
+        Raft_Small_Weights.DEFAULT.url,
+        map_location="cpu",
+        check_hash=True,
+        progress=False,
+    )
+
+
+def choose_device(requested: str | torch.device | None = None) -> torch.device:
+    if requested is not None:
+        device = torch.device(requested)
+        if device.type == "cuda" and torch.cuda.is_available():
+            return device
+        if device.type == "cpu":
+            return device
+    return torch.device("cuda" if torch.cuda.is_available() else "cpu")
+
+
+def load_raft_model(
+    device: str | torch.device | None = None,
+) -> tuple[torch.nn.Module, torch.device]:
+    state_dict = _load_raft_state_dict()
+    selected_device = choose_device(device)
+    model = _create_raft_model()
+    model.load_state_dict(state_dict)
+    model.eval()
+    model.to(selected_device)
+    return model, selected_device
+
+
+def _validate_grayscale_pair(previous: np.ndarray, current: np.ndarray) -> None:
+    if previous.ndim != 2 or current.ndim != 2:
+        raise ValueError("光流影格必須是單通道灰階影像")
+    if previous.shape != current.shape:
+        raise ValueError("前後影格尺寸必須相同")
+
+
+def compute_farneback(previous: np.ndarray, current: np.ndarray) -> float:
+    _validate_grayscale_pair(previous, current)
+    previous_gray = previous if previous.dtype == np.uint8 else previous.astype(np.uint8)
+    current_gray = current if current.dtype == np.uint8 else current.astype(np.uint8)
+    flow_field = cv2.calcOpticalFlowFarneback(
+        previous_gray,
+        current_gray,
+        None,
+        0.5,
+        3,
+        15,
+        3,
+        5,
+        1.2,
+        0,
+    )
+    magnitude = np.sqrt(flow_field[..., 0] ** 2 + flow_field[..., 1] ** 2)
+    value = float(np.mean(magnitude))
+    if not math.isfinite(value):
+        raise RuntimeError("Farneback 回傳非有限位移")
+    return value
+
+
+def _pad_to_raft_size(image: np.ndarray) -> tuple[np.ndarray, int, int]:
+    height, width = image.shape
+    target_height = max(128, math.ceil(height / 8) * 8)
+    target_width = max(128, math.ceil(width / 8) * 8)
+    if (height, width) == (target_height, target_width):
+        return image, height, width
+    padded = np.empty((target_height, target_width), dtype=image.dtype)
+    padded[:height, :width] = image
+    for row in range(height, target_height):
+        padded[row, :width] = padded[height - 1, :width]
+    for column in range(width, target_width):
+        padded[:target_height, column] = padded[:target_height, width - 1]
+    return padded, height, width
+
+
+class RaftRunner:
+    def __init__(self, device: str | torch.device | None = None) -> None:
+        self.device = choose_device(device)
+        self.model, self.device = load_raft_model(self.device)
+        self._cpu_model_factory = lambda: _create_raft_model()
+
+    def _compute_with_model(
+        self,
+        model: torch.nn.Module,
+        previous: np.ndarray,
+        current: np.ndarray,
+        device: torch.device,
+    ) -> float:
+        previous_padded, height, width = _pad_to_raft_size(previous)
+        current_padded, _, _ = _pad_to_raft_size(current)
+
+        transform = Raft_Small_Weights.DEFAULT.transforms()
+        image1 = torch.from_numpy(previous_padded).unsqueeze(0).repeat(3, 1, 1)
+        image2 = torch.from_numpy(current_padded).unsqueeze(0).repeat(3, 1, 1)
+        image1, image2 = transform(image1, image2)
+        image1 = image1.unsqueeze(0).to(device)
+        image2 = image2.unsqueeze(0).to(device)
+
+        with torch.inference_mode():
+            predictions = model(image1, image2)
+            flow_field = predictions[-1]
+
+        flow_field = flow_field[:, :, :height, :width]
+        magnitude = (
+            torch.sqrt(flow_field[:, 0, :, :] ** 2 + flow_field[:, 1, :, :] ** 2).cpu().numpy()
+        )
+        value = float(np.mean(magnitude))
+        if not math.isfinite(value):
+            raise RuntimeError("RAFT 回傳非有限位移")
+        return value
+
+    def compute(self, previous: np.ndarray, current: np.ndarray) -> float:
+        _validate_grayscale_pair(previous, current)
+        try:
+            return self._compute_with_model(self.model, previous, current, self.device)
+        except (RuntimeError, torch.cuda.OutOfMemoryError) as error:
+            if self.device.type != "cuda":
+                raise
+            cuda_message = str(error).lower()
+            if "out of memory" not in cuda_message and "cuda" not in cuda_message:
+                raise
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
+
+            try:
+                state_dict = _load_raft_state_dict()
+                cpu_model = self._cpu_model_factory()
+                cpu_model.load_state_dict(state_dict)
+                cpu_model.eval()
+                cpu_model.to("cpu")
+                warnings.warn(
+                    f"CUDA RAFT 推論失敗，已改用 CPU 重算：{error}",
+                    RuntimeWarning,
+                    stacklevel=2,
+                )
+                value = self._compute_with_model(cpu_model, previous, current, torch.device("cpu"))
+                self.model = cpu_model
+                self.device = torch.device("cpu")
+                return value
+            except (RuntimeError, torch.cuda.OutOfMemoryError) as cpu_error:
+                raise RuntimeError(f"CPU RAFT 重算仍失敗：{cpu_error}") from cpu_error

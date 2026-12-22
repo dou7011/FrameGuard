@@ -125,3 +125,75 @@
 - 人工決定：通過
 - 驗收依據：使用者於 2026-12-22 明確回覆「P01我已驗收」
 - 交接：P01 已完成並人工簽收；P02 仍為待開始，未取得開工授權不得實作
+
+## W0008 P02 開始實作 RAFT 與 Farneback 雙光流
+
+- 時間與工作者：2026-12-22T10:21:37+08:00，Copilot（project-pilot implementation 工作階段）
+- 開工確認：P02 實作篩圍由待開始進入進行中，依 P02-T01～P02-T03 及 P02-AC01～P02-AC04
+- 任務與狀態：P02 已取得開工授權；目前進行 P02-T01，階段由待開始改為進行中
+- 規格確認：沿用 V1，未變更需求與驗收條件
+- 影響階段：P02
+- 異動規則：無
+- 規則待辦：無
+- 管理項目：無新增案件
+- 變更與原因：開始實作離線 RAFT Small 權重準備、Farneback 與 RAFT 雙光流、裝置回退及 benchmark
+- 工作區：main;head=b9413b6;working_tree=modified
+- 關卡結果：尚未執行 P02 品質關卡
+- 驗證：開工規格與授權已保存；尚未有 P02 測試或實作證據
+- 人工決定：無
+- 驗收依據：P02-AC01～P02-AC04 尚未執行
+- 交接：下一步先建立 P02 正反例測試，再實作離線載入、兩種光流、效能量測與實測紀錄
+
+## W0009 P02 完成實作與自動驗收、等待人工驗收
+
+- 時間與工作者：2026-12-22T10:39+08:00，Copilot（project-pilot implementation 工作階段）
+- 任務與狀態：P02-T01～P02-T03 已落實；P02-AC01～P02-AC04 已有實測或反例證據；P02 保持進行中，等待人工驗收
+- 開工確認：沿用 W0008 使用者授權範圍，未變更需求與驗收條件
+- 規格確認：沿用 V1，未變更需求與驗收條件
+- 影響階段：P02
+- 異動規則：無
+- 規則待辦：無
+- 管理項目：無新增案件
+- 變更與原因：新增離線 RAFT 權重準備、Farneback 與 RAFT 雙光流模組、CUDA CPU 回退、benchmark 與 4 項 pytest 正反例
+- 工作區：main;head=b9413b6;working_tree=modified;python=3.11.9;torch=2.7.1+cpu;torchvision=0.22.1+cpu
+- 關卡結果：{"baseline":"main;head=b9413b6;working_tree=modified;p02=W0008-venv","config":"836ad64090a7247c8e7b2e6801d648339f31d076ea592c2ddc4816294b2b908f","contracts":[],"checks":[{"name":"Ruff lint","cwd":".","argv":["ruff","check","."],"exitCode":0},{"name":"Ruff format","cwd":".","argv":["ruff","format","--check","."],"exitCode":0},{"name":"Biome","cwd":".","argv":["npx","--yes","@biomejs/biome@2.3.10","check","static/js","tests/js"],"exitCode":0},{"name":"pytest","cwd":".","argv":["python","-m","pytest"],"exitCode":0},{"name":"node test","cwd":".","argv":["node","--test","tests/js/"],"exitCode":0}],"time":"2026-12-22T02:39:49.330021+00:00"}
+- 驗證：P02 聚焦 pytest 4 項通過；完整 pytest 6 項通過；RAFT 權重雜湊 01064c6d；合成整幅平移 129×129 實測 RAFT 2.998861；模型權重快取缺失反例通過；CPU benchmark 299 對、357.660306 秒、0.835989 flow_pairs_per_second；NVIDIA 未實測
+- 人工決定：無
+- 驗收依據：P02-AC01～P02-AC04 已保存自動及實測證據；人工簽收仍未確認
+- 交接：等待組長人工驗收 P02；未取得確認前不得標 P02 已完成或自行開啟 P03
+
+## W0010 P02 修正光流效能量測分離
+
+- 時間與工作者：2026-12-22T10:45+08:00，Copilot（code review fix 工作階段）
+- 任務與狀態：P02 保持進行中；修正 P02-T03 效能量測，未變更 P02 範圍
+- 開工確認：沿用 W0008 使用者授權及 P02-T03 範圍
+- 規格確認：沿用 V1，未變更需求與驗收條件
+- 影響階段：P02
+- 異動規則：無
+- 規則待辦：無
+- 管理項目：無新增案件
+- 變更與原因：依 code review 修正 benchmark，分別累計 Farneback 與 RAFT 的耗時並輸出獨立欄位；新增公開介面回歸測試，驗證兩方法耗時欄位存在且合併耗時等於兩者之和
+- 工作區：main;head=b9413b6;working_tree=modified;python=3.11.9
+- 關卡結果：{"baseline":"W0010","config":"836ad64090a7247c8e7b2e6801d648339f31d076ea592c2d6c","contracts":[],"checks":[{"name":"Ruff lint","cwd":".","argv":["ruff","check","."],"exitCode":0},{"name":"Ruff format","cwd":".","argv":["ruff","format","--check","."],"exitCode":0},{"name":"Biome","cwd":".","argv":["npx","--yes","@biomejs/biome@2.3.10","check","static/js","tests/js"],"exitCode":0},{"name":"pytest","cwd":".","argv":["python","-m","pytest"],"exitCode":0},{"name":"node test","cwd":".","argv":["node","--test","tests/js/"],"exitCode":0}],"time":"2026-12-22T02:47:37.346095+08:00"}
+- 驗證：P02 光流測試 5 項通過；完整 pytest 7 項通過；Ruff、Ruff format、Biome、node test 全通過；`benchmark()` 回傳 `farneback_elapsed_seconds`、`raft_elapsed_seconds`、`flow_elapsed_seconds`
+- 人工決定：無
+- 驗收依據：P02-AC01 原有效證據保留；P02-T03 分開量測缺漏已有回歸測試，人工簽收仍未確認
+- 交接：等待組長人工驗收 P02；未取得確認前不得標 P02 已完成或自行開啟 P03
+
+## W0011 P02 人工驗收通過
+
+- 時間與工作者：2026-12-22T10:51+08:00，Copilot（人工驗收工作階段）
+- 任務與狀態：P02-T01～P02-T03 已全部完成；P02-AC01～P02-AC04 已人工驗收通過；P02 由進行中改為已完成
+- 開工確認：沿用 W0008 的 P02 開工授權；本次人工決定不包含 P03 開工授權
+- 規格確認：沿用 V1，未變更需求與驗收條件
+- 影響階段：P02、P03
+- 異動規則：無
+- 規則待辦：無
+- 管理項目：無新增案件
+- 變更與原因：依使用者明確回覆「P02我已驗收」，將 P02 人工驗收由未確認改為通過 W0011，階段由進行中改為已完成
+- 工作區：main;head=b9413b6;working_tree=modified
+- 關卡結果：{"baseline":"main;head=b9413b6;working_tree=modified","config":"836ad64090a7247c8e7b2e6801d648339f31d076ea592c2ddc4816294b2b908f","contracts":[],"checks":[{"name":"Ruff lint","cwd":".","argv":["ruff","check","."],"exitCode":0},{"name":"Ruff format","cwd":".","argv":["ruff","format","--check","."],"exitCode":0},{"name":"Biome","cwd":".","argv":["npx","--yes","@biomejs/biome@2.3.10","check","static/js","tests/js"],"exitCode":0},{"name":"pytest","cwd":".","argv":["python","-m","pytest"],"exitCode":0},{"name":"node test","cwd":".","argv":["node","--test","tests/js/"],"exitCode":0}],"time":"2026-12-22T02:52:03.544719+00:00"}
+- 驗證：P02 聚焦 pytest 5 項通過；完整 pytest 7 項通過；Ruff、Ruff format、Biome、node test 全通過；文件同步後驗證一致性
+- 人工決定：通過
+- 驗收依據：使用者於 2026-12-22 明確回覆「P02我已驗收」
+- 交接：P02 已人工簽收完成；P03 仍為待開始，未取得開工授權不得實作
