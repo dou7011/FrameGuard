@@ -17,14 +17,34 @@ FrameGuard 是在本機執行的網頁工具，協助檢視者在固定鏡頭影
 
 ## 安裝與設定
 
-待確認（P01、P02 完成後更新）。預計流程：
+P01 建立的基礎流程如下：
 
 ```sh
 python -m venv .venv
-# 依平台啟用虛擬環境（Windows：.venv\Scripts\activate；macOS／Linux：source .venv/bin/activate）
-# 依平台安裝固定版本的 PyTorch 與 TorchVision（CPU 或 CUDA 指令：待確認）
+# Windows：
+.venv\Scripts\activate
+# macOS／Linux：
+source .venv/bin/activate
 python -m pip install -r requirements.txt
-python -m scripts.prepare_model
+python -m pip install -r requirements-dev.txt
+```
+
+CPU 版固定版本（Windows、macOS、Linux）：
+
+```sh
+python -m pip install torch==2.7.1 torchvision==0.22.1 --index-url https://download.pytorch.org/whl/cpu
+```
+
+NVIDIA CUDA 版固定版本（CUDA 12.8，僅在 NVIDIA 顯示卡環境使用）：
+
+```sh
+python -m pip install torch==2.7.1+cu128 torchvision==0.22.1+cu128 --index-url https://download.pytorch.org/whl/cu128
+```
+
+環境檢查：
+
+```sh
+python -m scripts.check_env
 ```
 
 ## 啟動方式

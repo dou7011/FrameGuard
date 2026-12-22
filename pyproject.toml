@@ -1,0 +1,16 @@
+[project]
+name = "frameguard"
+version = "0.1.0"
+description = "FrameGuard 監視器影片刪幀與凍結偵測系統"
+requires-python = ">=3.11,<3.12"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+exclude = ["docs/ai"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

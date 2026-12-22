@@ -1,0 +1,39 @@
+{
+  "baseline": "",
+  "checks": [
+    {
+      "name": "Ruff lint",
+      "cwd": ".",
+      "argv": ["ruff", "check", "."]
+    },
+    {
+      "name": "Ruff format",
+      "cwd": ".",
+      "argv": ["ruff", "format", "--check", "."]
+    },
+    {
+      "name": "Biome",
+      "cwd": ".",
+      "argv": [
+        "npx",
+        "--yes",
+        "@biomejs/biome@2.3.10",
+        "check",
+        "static/js",
+        "tests/js"
+      ]
+    },
+    {
+      "name": "pytest",
+      "cwd": ".",
+      "argv": ["python", "-m", "pytest"]
+    },
+    {
+      "name": "node test",
+      "cwd": ".",
+      "argv": ["node", "--test", "tests/js/"]
+    }
+  ],
+  "contracts": [],
+  "noContractsReason": "本階段尚無 API 邊界，CT-001 於 P06 實作"
+}
