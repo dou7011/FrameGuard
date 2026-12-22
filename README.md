@@ -1,6 +1,6 @@
 # FrameGuard｜監視器影片刪幀與凍結偵測系統
 
-> 狀態：規劃完成，尚未實作。下列指令與功能標示「待確認」者在對應階段完成前不可使用。
+> 狀態：開發中。環境檢查、光流比較、影片讀取與測試資料產生器已可由命令列使用；偵測判定、網頁與評估尚未實作，標示「待確認」者在對應階段完成前不可使用。最新進度見 [STATUS.md](docs/ai/STATUS.md)。
 
 ## 專案簡介
 
@@ -68,9 +68,32 @@ ruff check .
 ruff format --check .
 node --test tests/js/
 python3 docs/ai/quality.py
-python -m experiments.generate_test --input datasets/original --output datasets/generated --seed 42
+```
+
+批次評估待確認（P08 完成後可用）：
+
+```sh
 python -m experiments.evaluate --dataset datasets/generated --split test --output experiments/output
 ```
+
+### 產生測試資料
+
+把自有或已授權的 MP4 放進 `datasets/original`（不進版本控制），同一段原始影片只放一個檔案，再執行：
+
+```sh
+python -m experiments.generate_test --input datasets/original --output datasets/generated --seed 42
+python -m experiments.frame_clips --output datasets/frame_clips
+```
+
+- 每個來源產生正常、刪 5／15／30 幀、凍結 15／30／60 幀共 7 版，統一移除音訊並以相同參數重新編碼。
+- `annotations.json` 是答案，只供評估使用；`manifest.json` 記錄種子、來源、分組、影格數，以及未產生或驗證失敗的原因。
+- 輸出資料夾必須是新的或空的。`--tune-sources` 指定調參組來源數，預設 5，最多為可用來源的一半；實際數量記在 `manifest.json` 的 `splits`。
+- 來源至少要有「修改長度＋32」幀才能產生該版本，例如凍結 60 幀需要 92 幀。
+- 選位優先採用前後都有活動且看得出變化的位置，其次是看得出變化的位置；所有位置都看不出變化時才標 `is_low_discernibility`，例如全靜止的影片。未採用最佳位置的原因記在 `manifest.json` 的 `placement_issue`。
+- `manifest.json` 的 `is_position_confirmed` 為 `false` 時，表示畫面變化太小，無法從畫面核對答案是否差一幀，請人工確認。
+- 磁碟空間不足等讀寫錯誤會中止執行並移除未完成的輸出，排除原因後可用相同指令重跑。
+- 非 MP4 或無法使用的檔案不會中斷執行，會列在 `manifest.json` 並顯示原因。
+- `frame_clips` 產生帶可見幀號（從 0 起）的 25、30、29.97 FPS 影片，只供播放器驗收。
 
 ## 資料生命週期
 

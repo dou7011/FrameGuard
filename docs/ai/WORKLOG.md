@@ -251,3 +251,172 @@
 - 人工決定：通過
 - 驗收依據：使用者於 2026-12-22 明確回覆「P03 我已驗收」
 - 交接：P03 已人工簽收完成；全部變更仍未提交；P04 仍為待開始，未取得開工授權不得實作
+
+## W0015 P04 開始實作受控刪幀與凍結測試資料產生器
+
+- 時間與工作者：2026-12-22T11:07+08:00，Claude Code（P04 實作工作階段）
+- 開工確認：P04 使用者於 2026-12-22 明確回覆「我授權P04，開始實作」，範圍為 P04-T01～P04-T04 及 P04-AC01～P04-AC03
+- 任務與狀態：P04 由待開始改為進行中；目前進行 P04-T01
+- 規格確認：V1 沿用，未變更需求與驗收條件
+- 影響階段：P04
+- 異動規則：無
+- 規則待辦：無
+- 管理項目：無新增案件
+- 變更與原因：登記開工授權，尚無程式變更
+- 工作區：main;head=d121265;working_tree=docs-only
+- 關卡結果：尚未執行 P04 品質關卡
+- 驗證：開工前 sync --check 與 --ready 通過；既有 pytest 50 項通過；尚無 P04 測試或實作證據
+- 人工決定：無
+- 驗收依據：P04-AC01～P04-AC03 尚未執行
+- 交接：下一步先寫 `tests/experiments/` 失敗測試，再實作 `experiments/generate_test.py` 與 `experiments/frame_clips.py`
+
+## W0016 P04 完成實作與自動驗收、等待人工驗收
+
+- 時間與工作者：2026-12-22T11:21+08:00，Claude Code（P04 實作工作階段）
+- 任務與狀態：P04-T01～P04-T04 已落實；P04-AC01～P04-AC03 已有自動測試證據；P04 由進行中改為待驗收
+- 開工確認：P04 沿用 W0015 使用者授權範圍
+- 規格確認：V1 沿用，未變更需求與驗收條件
+- 影響階段：P04、P05、P07、P08
+- 異動規則：無
+- 規則待辦：無
+- 管理項目：無新增案件
+- 變更與原因：新增 `experiments/generate_test.py`（選位、分組、編輯、重解碼驗證、manifest 與答案）、`experiments/frame_clips.py`（三種幀率幀號片）、`experiments/encoding.py`（兩者共用的 H.264 編碼器）、`tests/experiments/test_generate.py` 與 `tests/experiments/test_frame_clips.py`；`tests/video_factory.py` 增加可替換的畫面產生函式；README 增加產生測試資料說明；編碼預設由 `medium` 改為 `veryfast`，因 1080p 高雜訊片實測編碼 60 幀由 3.74 秒降為 1.75 秒、檔案大約 8%
+- 工作區：main;head=d121265;working_tree=modified;p04=52f058dc938e;python=3.11.9;av=15.1.0;ffmpeg=9.1
+- 關卡結果：{"baseline":"main;head=d121265;working_tree=modified;p04=52f058dc938e;python=3.11.9;av=15.1.0;ffmpeg=9.1","config":"836ad64090a7247c8e7b2e6801d648339f31d076ea592c2ddc4816294b2b908f","contracts":[],"checks":[{"name":"Ruff lint","cwd":".","argv":["ruff","check","."],"exitCode":0},{"name":"Ruff format","cwd":".","argv":["ruff","format","--check","."],"exitCode":0},{"name":"Biome","cwd":".","argv":["npx","--yes","@biomejs/biome@2.3.10","check","static/js","tests/js"],"exitCode":0},{"name":"pytest","cwd":".","argv":["python","-m","pytest"],"exitCode":0},{"name":"node test","cwd":".","argv":["node","--test","tests/js/"],"exitCode":0}],"time":"2026-12-22T03:21:19.681449+00:00"}
+- 驗證：紅燈 `python -m pytest tests/experiments` 26 項失敗、9 項錯誤，皆為介面骨架未實作；綠燈 45 項通過；完整 pytest 95 項通過；Ruff、Ruff format、Biome、node test 全通過；合成 1080p 兩個來源（300 幀 29.97 FPS、100 幀靜止 25 FPS）以命令列產生 14 部全數通過重解碼驗證，與測試並行時耗時約 2 分 14 秒；凍結區間內相鄰影格平均灰階差最大 0.31、區間外最小 0.80；320×180 雜訊標準差 3／8／15 與 640×360 雜訊 15 各 7 版皆通過；目視 29.97 FPS 幀號片第 0、137、299 幀正確；macOS、Linux 與實拍影片未實測
+- 已知限制：有損編碼使凍結區間並非逐位元相同；完全靜止的片段無法從畫面分辨答案是否差一幀，此時只核對影格數與整體畫面；內容不同但拍自同一段原始影片的檔案無法自動辨識，需由操作者每段只放一個檔案；片頭、片尾邊界案例不在此產生器範圍，由 P05 合成序列測試
+- 人工決定：無
+- 驗收依據：P04-AC01～P04-AC03 自動測試證據已保存；人工簽收仍未確認
+- 人工步驟：一、執行 `python -m experiments.frame_clips --output datasets/frame_clips`，開啟三部影片，預期大字幀號從 0000 連續遞增；二、把一部自有 MP4 放進 `datasets/original`，執行 `python -m experiments.generate_test --input datasets/original --output datasets/generated --seed 42`，預期顯示「已產生 7 部」（來源至少 92 幀），並可在 `annotations.json` 的位置看到跳動或停格
+- 交接：變更全部未提交；等待組長人工驗收 P04，未取得確認前不得標已完成或開啟 P05；P08 仍需自有或授權原始影片
+
+## W0017 P04 依程式碼審查退回修正
+
+- 時間與工作者：2026-12-22T11:31+08:00，Claude Code（P04 修正工作階段）
+- 任務與狀態：P04 由待驗收改為需修改；重開 P04-T01～P04-T03 與 P04-AC01～P04-AC03
+- 開工確認：P04 使用者於 2026-12-22 審查報告後明確回覆「幫我全部修復」，範圍為該報告的規範 13 項與規格 4 項發現
+- 規格確認：V1 沿用，未變更需求與驗收條件
+- 影響階段：P04
+- 異動規則：無
+- 規則待辦：無
+- 管理項目：無新增案件
+- 變更與原因：審查以 d121265 比較工作區，由使用者呼叫的技能啟動兩個唯讀審查代理，未修改檔案；主要發現為 320×180、CRF 23、含雜訊且移動緩慢的來源會把正確輸出誤判為 `CONTENT_MISMATCH`，以及分組值 `tuning` 與名詞表 `tune` 不一致
+- 工作區：main;head=d121265;working_tree=modified;p04=52f058dc938e
+- 驗證失效：W0016 關卡結果因即將修改產生器、驗證與答案欄位而失效
+- 驗證：審查發現已重現，尚未修正
+- 人工決定：退回
+- 驗收依據：P04 尚未簽收
+- 交接：下一步先寫失敗測試再修正，完成後重跑關卡並重新送驗
+
+## W0018 P04 完成審查修正、等待人工驗收
+
+- 時間與工作者：2026-12-22T11:38+08:00，Claude Code（P04 修正工作階段）
+- 任務與狀態：P04-T01～P04-T03 與 P04-AC01～P04-AC03 重驗通過；P04 由需修改改為待驗收
+- 開工確認：P04 沿用 W0017 使用者授權範圍
+- 規格確認：V1 沿用，未變更需求與驗收條件
+- 影響階段：P01、P02、P03、P04、P05、P08
+- 異動規則：無
+- 規則待辦：無
+- 管理項目：無新增案件
+- 變更與原因：驗證先濾除雜訊，再與鄰近及移位後的來源影格比較，避免誤判正確輸出；分組值改為 `tune`、參數改為 `--tune-sources` 並拒絕負數；欄位改名 `is_low_discernibility`，看不出變化的刪幀與凍結列低可辨識度；非 MP4 檔案列入 manifest；manifest 增加 `splits`；解碼失敗保留原始錯誤碼；產生器拆成五個模組，合併重複的紀錄欄位、幀率換算與來源影格參數；`detectors/video.py` 新增 `iter_full_size_images`；新增 `scripts/console.py` 供四個命令列工具共用；測試各自使用資料副本並補上型別標註
+- 工作區：main;head=d121265;working_tree=modified;code=033cd612fdbc;python=3.11.9;av=15.1.0;ffmpeg=9.1
+- 關卡結果：{"baseline":"main;head=d121265;working_tree=modified;code=033cd612fdbc;python=3.11.9;av=15.1.0;ffmpeg=9.1","config":"836ad64090a7247c8e7b2e6801d648339f31d076ea592c2ddc4816294b2b908f","contracts":[],"checks":[{"name":"Ruff lint","cwd":".","argv":["ruff","check","."],"exitCode":0},{"name":"Ruff format","cwd":".","argv":["ruff","format","--check","."],"exitCode":0},{"name":"Biome","cwd":".","argv":["npx","--yes","@biomejs/biome@2.3.10","check","static/js","tests/js"],"exitCode":0},{"name":"pytest","cwd":".","argv":["python","-m","pytest"],"exitCode":0},{"name":"node test","cwd":".","argv":["node","--test","tests/js/"],"exitCode":0}],"time":"2026-12-22T03:37:32.747351+00:00"}
+- 驗證：紅燈 7 項，對應驗證誤判、分組名稱、欄位名稱、略過檔案、分組數量與負數參數；停頓片段測試以舊選位邏輯執行確認會變紅；`ODD_DIMENSIONS`、`STREAM_MISMATCH`、`FREEZE_NOT_STATIC` 為補寫的覆蓋測試，沒有紅燈；`tests/experiments` 57 項、完整 pytest 107 項通過；Ruff、Ruff format、Biome、node test 全通過；96 種合成條件（320×180 與 640×360、雜訊標準差 0～12、每 1 或 5 幀移動、CRF 18／23／30、兩種亮度）共 288 部正確影片無誤判，384 次答案移位 1 幀全部被拒；命令列實際執行產生 7 部並列出略過的 `.mov`；macOS、Linux 與實拍影片未實測
+- 已知限制：有損編碼使凍結區間並非逐位元相同；完全靜止的片段無法從畫面分辨答案是否差一幀；拍自同一段原始影片但內容不同的檔案無法自動辨識；全部幀數都看不出變化時仍會產生並標低可辨識度
+- 人工決定：無
+- 驗收依據：P04-AC01～P04-AC03 自動測試證據已保存；人工簽收仍未確認
+- 人工步驟：同 W0016 的兩個步驟，另可在 `manifest.json` 的 `splits` 與 `sources` 核對分組數量與略過原因
+- 交接：變更全部未提交；等待組長人工驗收 P04，未取得確認前不得標已完成或開啟 P05
+
+## W0019 P04 依 P03 程式碼審查退回修正
+
+- 時間與工作者：2026-12-22T12:00+08:00，Claude Code（P03 審查修正工作階段）
+- 任務與狀態：P04 由待驗收改為需修改；新增 P04-T05 與 P04-AC04、P04-AC05，P04-T01～P04-T04 維持完成
+- 開工確認：P04 使用者於 2026-12-22 貼上 P03 審查報告並明確回覆「幫我全部修復」，範圍為該報告的 Standards 10 項與 Spec 6 項發現
+- 規格確認：V1 沿用，R01 需求正文未變更；驗收條件只增列 P04-AC04、P04-AC05
+- 影響階段：P03、P04
+- 異動規則：無
+- 規則待辦：無
+- 管理項目：無新增案件
+- 變更與原因：P03 已簽收，依規則變更節保留原簽收，在當前階段加獨立任務重驗；尚未修改 `detectors/video.py`
+- 工作區：main;head=d121265;working_tree=modified;code=033cd612fdbc
+- 驗證失效：W0018 關卡結果因即將修改影片讀取程式而失效
+- 驗證：以合成片重現 7 項：23.976、24、29.97、30、59.94、60、120 FPS 經 MKV 轉封裝被判 VFR（25 FPS 正常）；編輯清單剪到 2 秒的片被判損毀；分段檔在片段邊界截斷仍判正常；320×180 接 160×96 仍判正常；45 度旋轉與封面圖音訊檔都回 `UNSUPPORTED_FORMAT`；PyAV 的 EIO、ENOMEM 會被轉成 `DECODE_FAILED`
+- 人工決定：退回
+- 驗收依據：P04 尚未簽收
+- 交接：下一步先寫失敗測試再修正，完成後重跑關卡並重新送驗
+
+## W0020 P04 完成 P03 審查修正、等待人工驗收
+
+- 時間與工作者：2026-12-22T12:05+08:00，Claude Code（P03 審查修正工作階段）
+- 任務與狀態：P04-T05 已落實；P04-AC04、P04-AC05 已有自動測試證據；P04 由需修改改為待驗收
+- 開工確認：P04 沿用 W0019 使用者授權範圍
+- 規格確認：V1 沿用，R01 需求正文未變更
+- 影響階段：P03、P04、P05、P06、P08
+- 異動規則：無
+- 規則待辦：無
+- 管理項目：無新增案件
+- 變更與原因：`detectors/video.py` 接受毫秒取整的固定幀率、以宣告長度分辨剪尾與截斷、拒絕中途改變尺寸、略過封面圖、系統錯誤不再改寫成損毀、旋轉處理集中並只傳遞 `stream`；新增 `detectors/mp4.py`、`detectors/limits.py` 與三個錯誤碼；訊息中的上下限改取自常數；測試改名並拆開縮放與色彩、灰階改以獨立亮度值驗證、提早關閉改為直接檢查容器已關閉、合併重複參數。審查範圍外另修兩項：標題為 Big5 等非 UTF-8 的影片會當掉、無法辨識編碼的檔案會丟出 `AttributeError`
+- 工作區：main;head=d121265;working_tree=modified;code=4d8829c8a2cb;python=3.11.9;av=15.1.0;ffmpeg=9.1
+- 關卡結果：{"baseline":"main;head=d121265;working_tree=modified;code=4d8829c8a2cb;python=3.11.9;av=15.1.0;ffmpeg=9.1","config":"836ad64090a7247c8e7b2e6801d648339f31d076ea592c2ddc4816294b2b908f","contracts":[],"checks":[{"name":"Ruff lint","cwd":".","argv":["ruff","check","."],"exitCode":0},{"name":"Ruff format","cwd":".","argv":["ruff","format","--check","."],"exitCode":0},{"name":"Biome","cwd":".","argv":["npx","--yes","@biomejs/biome@2.3.10","check","static/js","tests/js"],"exitCode":0},{"name":"pytest","cwd":".","argv":["python","-m","pytest"],"exitCode":0},{"name":"node test","cwd":".","argv":["node","--test","tests/js/"],"exitCode":0}],"time":"2026-12-22T04:04:37.942056+00:00"}
+- 驗證：紅燈 23 項（介面與錯誤碼已存在、行為未實作），後續 Big5 標題與未知編碼 3 項紅燈；`truncate_before_first_packet` 為補寫的覆蓋案例，沒有紅燈；1 項新測試原本把取整後的 24.94 FPS 固定幀率誤列為 VFR，已改為真正變速的案例；完整 pytest 147 項通過；Ruff、Ruff format、Biome、node test 全通過；截斷與隨機改寫位元組共 1000 個樣本中，截斷後仍被接受的 9 個都保有全部 90 幀；轉封裝的 29.97 FPS 合成來源以命令列產生 7 部並全數通過驗證；macOS、Linux 與實拍影片未實測
+- 已知限制：分段式 MP4 沒有 `mfra` 時一律拒絕，即使內容完整；約 235 FPS 以上的毫秒取整影片仍會判為 VFR；1000 個損壞樣本中有 2 個讓 FFmpeg 回報記憶體不足，無法與真正的記憶體不足區分；另有 1 個因片段標頭被改寫而少讀 60 幀仍被接受；封包內少量位元組損壞仍無法偵測
+- 人工決定：無
+- 驗收依據：P04-AC01～P04-AC05 自動測試證據已保存；人工簽收仍未確認
+- 人工步驟：同 W0016 的兩個步驟；另把一部 MKV 以 `ffmpeg -i 來源.mkv -c copy 輸出.mp4` 轉封裝後放進 `datasets/original` 產生資料，預期不再出現「不支援可變幀率影片」（來源本身須為固定幀率 H.264）
+- 交接：變更全部未提交；等待組長人工驗收 P04，未取得確認前不得標已完成或開啟 P05
+
+## W0021 P04 依第二次程式碼審查退回修正
+
+- 時間與工作者：2026-12-22T13:18+08:00，Claude Code（P04 第二次審查修正工作階段）
+- 任務與狀態：P04 由待驗收改為需修改；重開 P04-T01～P04-T03 與 P04-AC01～P04-AC03，P04-T04、P04-T05 維持完成
+- 開工確認：P04 使用者於 2026-12-22 審查報告後明確回覆「全部修正」，範圍為該報告的規範 12 項與規格 4 項發現
+- 規格確認：V1 沿用，未變更需求與驗收條件
+- 影響階段：P04
+- 異動規則：無
+- 規則待辦：無
+- 管理項目：無新增案件
+- 變更與原因：審查以 HEAD 8350f28 比較工作區，由使用者呼叫的技能啟動兩個唯讀審查代理，未修改專案檔案；主要發現為看得出變化的修改被標成低可辨識度、退回選位時選到看不出變化的位置、低對比來源的錯誤答案通過驗證，以及磁碟等系統錯誤會中斷產生器並留下無法重跑的半套輸出
+- 工作區：main;head=8350f28;working_tree=modified；W0020 記載的 P03 修正已另行提交為 8350f28，P04 變更仍未提交
+- 驗證失效：W0020 關卡結果因即將修改選位、驗證、輸出格式與影片資訊而失效
+- 驗證：規格 3 項行為問題已用合成片重現；磁碟已滿情境由審查代理模擬；尚未修正
+- 人工決定：退回
+- 驗收依據：P04 尚未簽收
+- 交接：下一步先寫失敗測試再修正，完成後重跑關卡並重新送驗
+
+## W0022 P04 完成第二次審查修正、等待人工驗收
+
+- 時間與工作者：2026-12-22T13:27+08:00，Claude Code（P04 第二次審查修正工作階段）
+- 任務與狀態：P04-T01～P04-T03 與 P04-AC01～P04-AC03 重驗通過；P04 由需修改改為待驗收
+- 開工確認：P04 沿用 W0021 使用者授權範圍
+- 規格確認：V1 沿用，未變更需求與驗收條件
+- 影響階段：P03、P04、P05、P08
+- 異動規則：無
+- 規則待辦：無
+- 管理項目：無新增案件
+- 變更與原因：選位改為三層（兩側活動足夠且看得出變化、看得出變化、其餘），低可辨識度只標第三層，原因寫入 `placement_issue`；驗證時同時檢查答案前後各移 1 幀是否會被拒絕，結果寫入 `is_position_confirmed` 並在摘要提示；讀寫錯誤改為繁體中文訊息，中止時移除未完成的輸出；原因訊息全部補上處理方式；答案檔鍵名統一為 `versions`；刪幀與凍結改為各自的類別，取消分散的類型判斷；產生結果改以 `Dataset` 回傳，不再先標成已產生；產生器拆出 `dataset.py`、`placement.py`、`splits.py`；幀率換算移到 `VideoInfo.nominal_rate`；測試繪圖函式合併重複；README 更新開發狀態與欄位說明，SPEC 名詞表增列五項
+- 工作區：main;head=8350f28;working_tree=modified;code=1613398455e2;python=3.11.9;av=15.1.0;ffmpeg=9.1
+- 關卡結果：{"baseline":"main;head=8350f28;working_tree=modified;code=1613398455e2;python=3.11.9;av=15.1.0;ffmpeg=9.1","config":"836ad64090a7247c8e7b2e6801d648339f31d076ea592c2ddc4816294b2b908f","contracts":[],"checks":[{"name":"Ruff lint","cwd":".","argv":["ruff","check","."],"exitCode":0},{"name":"Ruff format","cwd":".","argv":["ruff","format","--check","."],"exitCode":0},{"name":"Biome","cwd":".","argv":["npx","--yes","@biomejs/biome@2.3.10","check","static/js","tests/js"],"exitCode":0},{"name":"pytest","cwd":".","argv":["python","-m","pytest"],"exitCode":0},{"name":"node test","cwd":".","argv":["node","--test","tests/js/"],"exitCode":0}],"time":"2026-12-22T05:26:55.280862+00:00"}
+- 驗證：紅燈 `python -m pytest tests/experiments` 34 項失敗，皆為行為或欄位未實作，其中一部分只因答案檔鍵名改變；選位單元測試隨重構補寫，沒有獨立紅燈；綠燈 `tests/experiments` 78 項、完整 pytest 166 項通過；Ruff、Ruff format、Biome、node test 全通過；36 種合成條件（320×180 與 640×360、雜訊標準差 0／4／10、每幀移動 0.2／1／3 像素、對比 12／110）共 252 部正確影片無誤判，216 部修改版中 136 部位置已確認、80 部標為未確認；命令列實際執行產生 7 部，重跑時正確拒絕非空資料夾；macOS、Linux 與實拍影片未實測
+- 已知限制：曾試將驗證門檻降到 4 灰階以核對低對比來源，會把含雜訊的正確影片誤判為不一致，因此未採用；低對比或幾乎靜止的來源只能標示未確認，錯誤答案不會自動判為失敗；全片看不出變化的長片需逐一檢查所有位置，選位時間會增加；其餘同 W0018
+- 人工決定：無
+- 驗收依據：P04-AC01～P04-AC05 自動測試證據已保存；人工簽收仍未確認
+- 人工步驟：同 W0016、W0020 的步驟；另在 `manifest.json` 檢視 `is_low_discernibility` 為 `true` 與 `is_position_confirmed` 為 `false` 的版本，確認比例合理，並人工查看未確認的版本
+- 交接：變更全部未提交；等待組長人工驗收 P04，未取得確認前不得標已完成或開啟 P05
+
+## W0023 P04 人工驗收通過
+
+- 時間與工作者：2026-12-22T13:28+08:00，Claude Code（人工驗收登記）
+- 任務與狀態：P04-T01～P04-T05 已全部完成；P04-AC01～P04-AC05 已人工驗收通過；P04 由待驗收改為已完成
+- 開工確認：P04 沿用 W0015 的開工授權與 W0019、W0021 的修正授權；本次人工決定不包含 P05 開工授權
+- 規格確認：V1 沿用，未變更需求與驗收條件
+- 影響階段：P03、P04、P05
+- 異動規則：無
+- 規則待辦：無
+- 管理項目：無新增案件
+- 變更與原因：依使用者明確回覆「驗收通過」登記簽收；無程式變更
+- 工作區：main;head=8350f28;working_tree=modified;code=1613398455e2
+- 驗證：程式、測試與設定檔雜湊與 W0022 相同；品質關卡沿用 W0022，本次僅文件變更，未重跑專案檢查；文件同步與一致性檢查
+- 人工決定：通過
+- 驗收依據：使用者於 2026-12-22 明確回覆「驗收通過」；回覆未附各步驟的操作結果或實拍影片資訊
+- 交接：P04 已人工簽收完成；P04 變更仍未提交；P05 仍為待開始，未取得開工授權不得實作

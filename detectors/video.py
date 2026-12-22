@@ -21,6 +21,7 @@ QUARTER_TURN_DEGREES = 90
 ROUNDING_TOLERANCE_TICKS = 1
 MILLISECOND = Fraction(1, 1000)
 MIN_PERIOD_PER_TOLERANCE = 4
+MAX_NOMINAL_RATE_DENOMINATOR = 1001
 
 
 @dataclass(frozen=True)
@@ -31,6 +32,10 @@ class VideoInfo:
     frame_count: int
     duration_s: float
     pts_s: tuple[float, ...]
+
+    @property
+    def nominal_rate(self) -> Fraction:
+        return Fraction(self.fps).limit_denominator(MAX_NOMINAL_RATE_DENOMINATOR)
 
 
 @dataclass(frozen=True)
@@ -202,6 +207,12 @@ def _scaled_rgb(frame: av.VideoFrame) -> np.ndarray:
         return rgb
     size = (max(1, round(width * scale)), max(1, round(height * scale)))
     return cv2.resize(rgb, size, interpolation=cv2.INTER_AREA)
+
+
+def iter_full_size_images(path: Path) -> Iterator[np.ndarray]:
+    with _open_video(path) as stream:
+        for frame in _decode_frames(stream):
+            yield _upright_rgb(frame)
 
 
 def iter_frames(path: Path) -> Iterator[Frame]:

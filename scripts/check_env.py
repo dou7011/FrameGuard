@@ -2,6 +2,8 @@ import shutil
 import subprocess
 import sys
 
+from scripts.console import use_utf8_output
+
 
 def inspect_tool_version(tool: str) -> tuple[str, bool]:
     executable = shutil.which(tool)
@@ -24,8 +26,7 @@ def inspect_tool_version(tool: str) -> tuple[str, bool]:
 
 
 def main() -> int:
-    if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(encoding="utf-8")
+    use_utf8_output()
     print(f"Python: {sys.version.split()[0]}")
     if sys.version_info[:2] != (3, 11):
         print("請使用 Python 3.11 建立 venv")

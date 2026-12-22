@@ -1,6 +1,5 @@
 import hashlib
 import json
-import sys
 from pathlib import Path
 
 import numpy as np
@@ -8,11 +7,11 @@ import torch
 from torchvision.models.optical_flow import Raft_Small_Weights
 
 from detectors.flow import RaftRunner, _cache_path
+from scripts.console import use_utf8_output
 
 
 def main() -> int:
-    if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(encoding="utf-8")
+    use_utf8_output()
     weights = Raft_Small_Weights.DEFAULT
     try:
         weights.get_state_dict(check_hash=True, progress=True)
