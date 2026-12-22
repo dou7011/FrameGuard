@@ -197,3 +197,57 @@
 - 人工決定：通過
 - 驗收依據：使用者於 2026-12-22 明確回覆「P02我已驗收」
 - 交接：P02 已人工簽收完成；P03 仍為待開始，未取得開工授權不得實作
+
+## W0012 P03 開始實作影片探測與解碼時間軸
+
+- 時間與工作者：2026-12-22T10:55+08:00，Claude Code（P03 實作工作階段）
+- 開工確認：P03 使用者於 2026-12-22 明確回覆「我授權P03，你可以幫我實作」，範圍為 P03-T01～P03-T03 及 P03-AC01～P03-AC03
+- 任務與狀態：P03 由待開始改為進行中；目前進行 P03-T01
+- 規格確認：V1 沿用，未變更需求與驗收條件
+- 影響階段：P03
+- 異動規則：無
+- 規則待辦：無
+- 管理項目：無新增案件
+- 變更與原因：登記開工授權，尚無程式變更
+- 工作區：main;head=06763cd;working_tree=docs-only
+- 關卡結果：尚未執行 P03 品質關卡
+- 驗證：開工前 sync --check 與 --ready 已執行；尚無 P03 測試或實作證據
+- 人工決定：無
+- 驗收依據：P03-AC01～P03-AC03 尚未執行
+- 交接：下一步先寫 `tests/detectors/test_video.py` 失敗測試，再實作 `detectors/errors.py` 與 `detectors/video.py`
+
+## W0013 P03 完成實作與自動驗收、等待人工驗收
+
+- 時間與工作者：2026-12-22T11:01+08:00，Claude Code（P03 實作工作階段）
+- 任務與狀態：P03-T01～P03-T03 已落實；P03-AC01～P03-AC03 已有自動測試證據；P03 由進行中改為待驗收
+- 開工確認：P03 沿用 W0012 使用者授權範圍
+- 規格確認：V1 沿用，未變更需求與驗收條件
+- 影響階段：P03、P04、P05、P06
+- 異動規則：無
+- 規則待辦：無
+- 管理項目：無新增案件
+- 變更與原因：新增 `detectors/errors.py`（7 個錯誤碼與繁中訊息、`VideoError`）、`detectors/video.py`（`probe_video`、`iter_frames`、`VideoInfo`、`Frame`）、`tests/video_factory.py`（執行時產生短片）與 `tests/detectors/test_video.py`；探測會完整解碼一次，以實際影格建立時間軸；檔案在封包邊界截斷時 FFmpeg 不報錯，因此另比對容器宣告的封包數；限制 FFmpeg 只用 file 協定，避免上傳檔引用遠端網址
+- 工作區：main;head=06763cd;working_tree=modified;p03=94eeb0a76500;python=3.11.9;av=15.1.0;ffmpeg=9.1
+- 關卡結果：{"baseline":"main;head=06763cd;working_tree=modified;p03=94eeb0a76500;python=3.11.9;av=15.1.0;ffmpeg=9.1","config":"836ad64090a7247c8e7b2e6801d648339f31d076ea592c2ddc4816294b2b908f","contracts":[],"checks":[{"name":"Ruff lint","cwd":".","argv":["ruff","check","."],"exitCode":0},{"name":"Ruff format","cwd":".","argv":["ruff","format","--check","."],"exitCode":0},{"name":"Biome","cwd":".","argv":["npx","--yes","@biomejs/biome@2.3.10","check","static/js","tests/js"],"exitCode":0},{"name":"pytest","cwd":".","argv":["python","-m","pytest"],"exitCode":0},{"name":"node test","cwd":".","argv":["node","--test","tests/js/"],"exitCode":0}],"time":"2026-12-22T03:00:44.257532+00:00"}
+- 驗證：紅燈 `python -m pytest tests/detectors/test_video.py` 43 項失敗（介面骨架未實作）；首次綠燈前 1 項失敗為測試取樣點落在標記外，修正測試後 43 項通過；完整 pytest 50 項通過；Ruff、Ruff format、Biome、node test 全通過；開發機 10 秒 1920×1080 片探測約 0.20 秒、逐幀輸出約 1.35 秒；macOS、Linux 未實測
+- 已知限制：封包內僅少量位元組損壞且 FFmpeg 未回報時無法偵測；經毫秒時間基準容器轉封裝、時間戳抖動超過 1 個 time base 單位的影片會判為 VFR 並提示轉檔；副檔名與內容皆為 MOV（qt）的檔案不接受
+- 人工決定：無
+- 驗收依據：P03-AC01～P03-AC03 自動測試證據已保存；人工簽收仍未確認
+- 交接：變更全部未提交；等待組長人工驗收 P03，未取得確認前不得標已完成或開啟 P04
+
+## W0014 P03 人工驗收通過
+
+- 時間與工作者：2026-12-22T11:02+08:00，Claude Code（人工驗收登記）
+- 任務與狀態：P03-T01～P03-T03 已全部完成；P03-AC01～P03-AC03 已人工驗收通過；P03 由待驗收改為已完成
+- 開工確認：P03 沿用 W0012 的開工授權；本次人工決定不包含 P04 開工授權
+- 規格確認：V1 沿用，未變更需求與驗收條件
+- 影響階段：P03、P04
+- 異動規則：無
+- 規則待辦：無
+- 管理項目：無新增案件
+- 變更與原因：依使用者明確回覆「P03 我已驗收」登記簽收；無程式變更
+- 工作區：main;head=06763cd;working_tree=modified;p03=94eeb0a76500
+- 驗證：P03 程式與測試檔雜湊與 W0013 相同；品質關卡沿用 W0013，本次僅文件變更，未重跑專案檢查；文件同步與一致性檢查
+- 人工決定：通過
+- 驗收依據：使用者於 2026-12-22 明確回覆「P03 我已驗收」
+- 交接：P03 已人工簽收完成；全部變更仍未提交；P04 仍為待開始，未取得開工授權不得實作
