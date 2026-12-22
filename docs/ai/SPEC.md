@@ -1,7 +1,7 @@
 # FrameGuard 完整計畫規格書
 
 <!-- project-pilot:begin -->
-> 專案同步：W0028（P05）｜當前：P06（待開始）
+> 專案同步：W0029（P06）｜當前：P06（待開始）
 
 ## 實作與驗收現況
 
@@ -17,13 +17,13 @@
 | [P08 小規模評估、門檻固定與比較報表](phases/P08.md) | 待開始 | 0/3 | 0/3 | 未確認 | 未執行 | 不適用：命令列評估工具，無 API 邊界 |
 | [P09 跨平台整合、交付文件與展示準備](phases/P09.md) | 待開始 | 0/5 | 0/5 | 未確認 | 未執行 | 未執行 |
 
-最新紀錄：[W0028](WORKLOG.md) 人工驗收通過
+最新紀錄：[W0029](WORKLOG.md) 核准 CR-002 統一 API 回應格式
 
-- 影響階段：P04、P05、P06、P07
+- 影響階段：P05、P06、P07、P09
 - 異動規則：無
 - 規則待辦：無
-- 變更與原因：依使用者明確回覆「驗收通過」登記簽收，CR-001 隨之結案；無程式變更
-- 驗證：程式、測試與設定檔雜湊與 W0027 相同；品質關卡沿用 W0027，本次僅文件變更，未重跑專案檢查；文件同步與一致性檢查
+- 變更與原因：使用者詢問 API 回應格式是否統一，檢視後發現各路由各自定義且有缺漏（`limits` 未入契約、`404` 無對應 `code`、DELETE 未知任務與 `202`／`204` 本文未定義、跨源狀態碼未定、P06-AC02 寫「415 或 422」）；比較目前規格、方案 A、方案 B 後，使用者回覆「那用A吧，幫我修改所有文件」。新增 `docs/ai/changes/CR-002.md`、`docs/ai/decisions/ADR-003.md`；`docs/ai/contracts/CT-001.json` 升為 V2，新增 `conventions`、`schemas`、24 個 `error_codes`、3 個 `client_error_codes`，案例由 8 個增為 25 個；`docs/ai/SPEC.md` 修訂 R04、R05、R06、第 4 章失敗模式與重大決策、第 5 章 API 表並新增「API 回應通則」與「錯誤碼」、N05、第 9 章契約；P05、P06、P07、P09 階段檔同步。`stage` 沿用 P05 程式的 `validating`、`preparing_model`、`analysis`、`summarizing`，另加 `cleaning`，未採用討論時示意的其他名稱。RULES.md 的 API-02、API-08 選型不變，未改規則
+- 驗證：以 `.venv` 的 Python 3.11.9 載入 CT-001.json 成功；`error_codes` 無重複、與前端自產代碼無重疊，涵蓋 `detectors/errors.py` 全部 11 個代碼；案例中 15 個錯誤 `code` 的狀態碼與錯誤碼表一致、串流錯誤皆標為可出現在串流中；`.venv\Scripts\python.exe docs/ai/sync.py --write` 後 `--check` 通過，`docs/ai/quality.py --docs` 通過；未執行程式測試，因本次沒有程式、測試或設定變更
 - 停在：尚未開始
 - 下一步：以 Flask test client 撰寫保留、忙碌 409、取消後 204 的失敗測試，再實作 `jobs.py` 單一任務登錄
 - 阻塞：無
@@ -31,8 +31,10 @@
 ## 變更、決策與改善紀錄
 
 - [CR-001](changes/CR-001.md) 拒絕縮放後短邊不足 7 像素的影片｜已完成｜W0028
+- [CR-002](changes/CR-002.md) 統一 API 回應格式｜已核准｜W0029
 - [ADR-001](decisions/ADR-001.md) 本機單一 Flask 程序＋spawn 分析子程序＋NDJSON 串流｜已採用｜W0001
 - [ADR-002](decisions/ADR-002.md) 範圍分為展示必備層與延伸層｜已採用｜W0001
+- [ADR-003](decisions/ADR-003.md) API 回應採 HTTP 狀態碼＋單一錯誤物件，不加外層包裝｜已採用｜W0029
 <!-- project-pilot:end -->
 
 - 規劃模式：Standard
@@ -149,7 +151,7 @@ YouTube 或遠端網址、攝影機錄製、帳號、資料庫、歷史紀錄、
 
 - 使用者、觸發與前置：分析完成或失敗。
 - 主流程：`suspected`「偵測到疑似異常」、`none_detected`「未發現明顯異常」、`insufficient_evidence`「畫面變化不足，無法可靠判斷」、失敗「分析未完成」（以 `error` 事件傳達）。另列無法判定區間。刪幀時間是修改後影片兩幀的接合位置。
-- 替代與失敗流程：任一必要方法失敗、無法解碼或清理失敗不得顯示成功結論；串流未收到終止事件即視為失敗。
+- 替代與失敗流程：任一必要方法失敗、無法解碼或清理失敗不得顯示成功結論；串流未收到終止事件即視為失敗。所有失敗以第 5 章的錯誤物件呈現，前端自行判定的失敗使用 `STREAM_INCOMPLETE`、`INVALID_RESPONSE`、`NETWORK_ERROR`（CR-002）。
 - 可觀察結果：一方法拋錯時前端顯示「分析未完成」，不顯示「未發現明顯異常」。
 - 目前實作與證據：後端狀態判定已實作於 `detectors/events.py` 與 `detectors/analyzer.py`，可用 `python -m detectors.analyzer <影片>` 輸出（W0025），P05 人工驗收通過 W0028；前端顯示屬 P07，尚未實作。
 
@@ -157,7 +159,7 @@ YouTube 或遠端網址、攝影機錄製、帳號、資料庫、歷史紀錄、
 
 - 使用者、觸發與前置：前端開始分析。
 - 主流程：依第 5 章契約；`POST /api/jobs` 保留（忙碌 409），`POST /api/jobs/{id}/analyze` 以 `application/octet-stream` 傳送 `File`、伺服器分塊累計大小，回 `application/x-ndjson` 進度與唯一終止事件；兩種光流都完成該對才增加完成數；成功前不顯示 100%。
-- 替代與失敗流程：串流前錯誤回 HTTP `400/409/413/415/422/503`＋`code`／`message`；串流後回 `error` 事件；禁止重複提交。
+- 替代與失敗流程：依第 5 章「API 回應通則」與錯誤碼表（CR-002）。串流前錯誤回 HTTP 狀態碼＋`{"code","message"}`，涵蓋同源、任務、上傳類型與大小，以及容器層的影片檢查（格式、編碼、視訊軌、分段索引）；需逐幀解碼才能發現的影片錯誤與分析失敗在串流中以 `error` 事件回報，`code` 與串流前相同；禁止重複提交，同一任務重複上傳回 `409 JOB_ALREADY_STARTED`。
 - 可觀察結果：Flask 測試客戶端收到多筆 `progress` 後恰好一筆 `result`，數值無 `NaN`／`Infinity`／本機路徑。
 - 目前實作與證據：尚未實作；P06。
 
@@ -165,7 +167,7 @@ YouTube 或遠端網址、攝影機錄製、帳號、資料庫、歷史紀錄、
 
 - 使用者、觸發與前置：保留、上傳中或分析中的任務。
 - 主流程：上傳中 `AbortController` 停止傳送並送 `DELETE`；`DELETE` 回 `202` 後前端每秒重送直到 `204` 或 `500`。上傳中、解碼時及每次光流推論前後檢查取消旗標；協作停止逾寬限才終止子程序；關閉解碼器與管線後刪檔。成功時父程序取得記憶體結果、等子程序退出、刪除任務目錄後才送 `result`，送出後釋放。所有出口 `finally` 保底；啟動時只清除本應用已失效的任務目錄。前端不使用 `localStorage`、`sessionStorage`、IndexedDB 或 Service Worker 快取，切換檔案或離開頁面時釋放物件網址與結果。
-- 替代與失敗流程：清理失敗重試並明示錯誤；逾時或未知 ID 顯示無法確認，不誤報完成；斷線、生成器關閉或心跳失敗由伺服器自行清理。
+- 替代與失敗流程：清理失敗重試並明示錯誤（`500 CLEANUP_FAILED` 或串流 `error` 事件）；未知或已過確認期的 ID 回 `404 JOB_NOT_FOUND`，與逾時同樣顯示無法確認，不誤報完成（CR-002）；斷線、生成器關閉或心跳失敗由伺服器自行清理。
 - 可觀察結果：運算中取消後在 LOCAL-02 時限內回 `204`，暫存目錄不存在，可立即開始下一次分析；重整頁面後無結果。
 - 目前實作與證據：尚未實作；P06、P07。
 
@@ -224,10 +226,10 @@ Flask 程序（app.py：路由、同源檢查、no-store；jobs.py：單一任�
 ```
 
 - 依賴方向：`app.py → jobs.py → detectors/*`；`detectors/` 不引用 Flask；`experiments/` 只引用 `detectors/` 與 `config.py`。
-- 失敗模式：模型缺失 → `MODEL_NOT_READY`（503）；CUDA 失敗 → CPU 重算；子程序卡在原生推論 → 寬限後終止；清理失敗 → 重試並回 `500`／`error`。
+- 失敗模式：模型缺失 → `MODEL_NOT_READY`（串流前 503 或串流 `error`）；CUDA 失敗 → CPU 重算；光流方法失敗 → `ANALYSIS_FAILED`；子程序卡在原生推論 → 寬限後終止；清理失敗 → 重試後回 `500`／`error` 的 `CLEANUP_FAILED`；其他例外 → `INTERNAL_ERROR`，不回堆疊（第 5 章錯誤碼）。
 - 目錄依計畫書 §3.2，另加 `pyproject.toml`、`requirements-dev.txt`、`biome.json`、`LICENSE`、`THIRD_PARTY_NOTICES`、`scripts/check_env.py`、`static/js/ndjson.js`、`tests/js/`、`tests/manual/frontend_checklist.md`；`detectors/`、`scripts/`、`experiments/` 為套件（含 `__init__.py`）以支援 `python -m`。
 - 核心函式邊界依計畫書 §6.1（`probe_video`、`iter_frames`、`compute_shared`、`compute_farneback`、`compute_raft`、`detect_events`、`analyze_video`），實作時加入完整型別與資料結構。
-- 重大決策：[ADR-001](decisions/ADR-001.md) 本機單一 Flask＋spawn 子程序＋NDJSON；[ADR-002](decisions/ADR-002.md) 範圍分兩層。
+- 重大決策：[ADR-001](decisions/ADR-001.md) 本機單一 Flask＋spawn 子程序＋NDJSON；[ADR-002](decisions/ADR-002.md) 範圍分兩層；[ADR-003](decisions/ADR-003.md) API 回應採 HTTP 狀態碼＋單一錯誤物件，不加外層包裝。
 - 有效規則見 [RULES.md](RULES.md)：CORE、GIT、TEST、PY（PY-04 例外）、FLASK（FLASK-04 例外）、API、JS、WEB（WEB-03 精簡版）、LOCAL-01～LOCAL-03。
 
 ## 5. 畫面與介面契約
@@ -240,25 +242,47 @@ Flask 程序（app.py：路由、同源檢查、no-store；jobs.py：單一任�
 
 | 方法與路徑 | 用途 | 成功回應 | 錯誤 |
 | --- | --- | --- | --- |
-| `GET /` | 頁面與靜態資源 | HTML | — |
-| `POST /api/jobs` | 保留工作、檢查模型與裝置 | `201`：`job_id`（不可預測隨機值）、`device`、限制 | `409` 忙碌；`503` `MODEL_NOT_READY` |
-| `POST /api/jobs/{id}/analyze` | 上傳單一影片並串流進度與結果 | `200 application/x-ndjson`，每行一個 JSON，最後恰好一筆終止事件 | `400/404/409/413/415/422/503`＋`{"code","message"}` |
-| `DELETE /api/jobs/{id}` | 取消並清理 | `202` 清理中；`204` 已清理 | `500` 清理失敗；未知 ID 顯示無法確認 |
+| `GET /` | 頁面與靜態資源 | HTML（`no-store`） | — |
+| `POST /api/jobs` | 保留工作、檢查模型與裝置 | `201`：`job_id`（不可預測隨機值）、`device`、`limits`（`max_upload_bytes`、`max_duration_s`、`min_frame_count`、`reservation_timeout_s`） | `403`、`409 JOB_BUSY`、`503 MODEL_NOT_READY`、`500 INTERNAL_ERROR` |
+| `POST /api/jobs/{id}/analyze` | 上傳單一影片並串流進度與結果 | `200 application/x-ndjson`，每行一個 JSON，最後恰好一筆終止事件 | 串流前：`400/403/404/409/413/415/422/500/503`＋錯誤物件；串流中：`error` 事件 |
+| `DELETE /api/jobs/{id}` | 取消並清理 | `202` 清理中、`204` 已清理，皆無本文 | `403`、`404 JOB_NOT_FOUND`（前端顯示無法確認）、`500 CLEANUP_FAILED` |
 
-- 只允許同源請求（檢查 `Origin`／`Sec-Fetch-Site`，跨源拒絕）；串流與頁面 `Cache-Control: no-store`；不提供查詢舊結果、下載影片或伺服器截圖的 API。
-- NDJSON 事件：`progress`（`stage`、`completed_pairs`、`total_pairs`、`elapsed_s`、`device`）、心跳、`result`（`data`）、`cancelled`、`error`（`code`、`message`）。`result.data` 欄位：`status`、`video`（`width, height, fps, frame_count, duration_s, pts_s`）、`shared`（`diff`、`ssim`、門檻序列、`freeze_events`）、`methods.farneback`／`methods.raft_small`（`device, motion, thresholds, deletion_events, flow_elapsed_s, flow_pairs_per_second`）、`timing`（`total_analysis_s, model_load_s, preprocessing_s, analysis_fps`）、`warnings`。事件元素格式依計畫書 §5.2 範例。無法計算的門檻用 `null` 並附原因。P05 另新增欄位：`shared.undetermined_intervals`（無法判定區間，格式同凍結事件，`kind` 為 `undetermined`）、`methods.*.boundary_candidates`（與凍結邊界重合、不列為刪幀的候選）、證據元素的 `operator`。`stage` 值為 `validating`、`preparing_model`、`analysis`、`summarizing`，驗證階段的 `total_pairs` 為 `null`。
+- 只允許同源請求（檢查 `Origin`／`Sec-Fetch-Site`，跨源回 `403 CROSS_ORIGIN_FORBIDDEN`）；串流與頁面 `Cache-Control: no-store`；不提供查詢舊結果、下載影片或伺服器截圖的 API。
+- NDJSON 事件：`progress`（`stage`、`completed_pairs`、`total_pairs`、`elapsed_s`、`device`）、心跳 `{"type":"heartbeat"}`（分析期間依 LOCAL-02 間隔送出，前端忽略內容）、`result`（`data`）、`cancelled`、`error`（`code`、`message`）。終止事件為 `result`、`cancelled`、`error`，每次串流恰好一筆且為最後一行。`result.data` 欄位：`status`、`video`（`width, height, fps, frame_count, duration_s, pts_s`）、`shared`（`diff`、`ssim`、門檻序列、`freeze_events`）、`methods.farneback`／`methods.raft_small`（`device, motion, thresholds, deletion_events, flow_elapsed_s, flow_pairs_per_second`）、`timing`（`total_analysis_s, model_load_s, preprocessing_s, analysis_fps`）、`warnings`。事件元素格式依計畫書 §5.2 範例。無法計算的門檻用 `null` 並附原因。P05 另新增欄位：`shared.undetermined_intervals`（無法判定區間，格式同凍結事件，`kind` 為 `undetermined`）、`methods.*.boundary_candidates`（與凍結邊界重合、不列為刪幀的候選）、證據元素的 `operator`。`stage` 值為 `validating`、`preparing_model`、`analysis`、`summarizing`，以及 P06 在刪除任務目錄、送出 `result` 前使用的 `cleaning`（CR-002）；驗證階段的 `total_pairs` 為 `null`。
 - 列舉值小寫蛇形；錯誤 `code` 大寫蛇形（API-08、API-02 已依計畫書指定）。
+
+### API 回應通則（CR-002、ADR-003）
+
+1. HTTP 狀態碼表示成功或失敗，本文不重複狀態碼。成功回應不加外層包裝：`201` 直接回資料物件，`200` 回 NDJSON 串流，`202`、`204` 沒有本文。
+2. 全部錯誤使用同一個錯誤物件 `{"code","message"}`：HTTP 錯誤的本文就是錯誤物件，串流錯誤為 `{"type":"error","code","message"}`。同一 `code` 不論在串流前或串流中出現，意義相同。
+3. `code` 為大寫蛇形字串，只能取下方錯誤碼表的值；`message` 為繁體中文，說明原因與下一步，不含堆疊、例外原文、本機路徑或使用者檔名。前端以 `code` 決定處理方式、畫面顯示 `message`；不認得的 `code` 仍視為失敗並顯示 `message`。
+4. 所有 `/api/` 回應（含錯誤、`202`、`204` 與串流）帶 `Cache-Control: no-store`；JSON 本文為 `application/json`，串流為 `application/x-ndjson`，皆為 UTF-8。
+5. `/api/` 下不存在的路徑、不允許的方法與未預期例外也回錯誤物件，不回 Flask 預設的 HTML 錯誤頁。
+6. 欄位與列舉值為小寫蛇形；數值不得為 `NaN` 或 `Infinity`，無法計算時為 `null`。允許新增欄位，前端忽略不認得的欄位。
+
+### 錯誤碼
+
+完整清單與各代碼情境以 [CT-001](contracts/CT-001.json) 的 `error_codes`、`client_error_codes` 為準；HTTP 狀態在串流開始前回應時使用。
+
+| 類別 | `code` 與 HTTP 狀態 | 串流中 |
+| --- | --- | --- |
+| 請求 | `CROSS_ORIGIN_FORBIDDEN` 403、`ROUTE_NOT_FOUND` 404、`METHOD_NOT_ALLOWED` 405、`JOB_NOT_FOUND` 404、`JOB_BUSY` 409、`JOB_ALREADY_STARTED` 409、`EMPTY_UPLOAD` 400、`UNSUPPORTED_CONTENT_TYPE` 415、`FILE_TOO_LARGE` 413 | 不出現 |
+| 影片（`detectors/errors.py`） | `UNSUPPORTED_FORMAT` 415；`NO_VIDEO_STREAM`、`ROTATION_UNSUPPORTED`、`RESOLUTION_CHANGED`、`TIMESTAMP_INVALID`、`VFR_UNSUPPORTED`、`VIDEO_TOO_LONG`、`VIDEO_TOO_SHORT`、`FRAME_TOO_NARROW`、`FRAGMENTS_INCOMPLETE`、`DECODE_FAILED` 422 | 會出現 |
+| 分析與系統 | `MODEL_NOT_READY` 503、`CLEANUP_FAILED` 500、`INTERNAL_ERROR` 500；`ANALYSIS_FAILED` 只在串流中 | 會出現 |
+| 前端自產 | `STREAM_INCOMPLETE`（缺終止事件）、`INVALID_RESPONSE`（格式錯誤、缺欄位、含 `NaN`）、`NETWORK_ERROR`（非主動取消的連線失敗） | 伺服器不送 |
+
+例外對應（P06 實作）：`VideoError` 用其 `code`；`ModelNotReadyError` 為 `MODEL_NOT_READY`（它是 `RuntimeError` 的子類別，須先判斷）；其他 `RuntimeError` 為 `ANALYSIS_FAILED`；`AnalysisCancelledError` 送 `cancelled` 事件；其他例外（含磁碟與記憶體錯誤）為 `INTERNAL_ERROR`。
 
 ### 契約 CT-001
 
 | 項目 | 內容 |
 | --- | --- |
-| 契約版本與路徑 | V1，[contracts/CT-001.json](contracts/CT-001.json) |
-| 消費端 | `static/js/ndjson.js`（NDJSON 逐行解析、事件驗證、終止判定），測試入口 `node --test tests/js/` |
+| 契約版本與路徑 | V2（CR-002；V1 為規劃基線），[contracts/CT-001.json](contracts/CT-001.json) |
+| 消費端 | `static/js/ndjson.js`（NDJSON 逐行解析、事件驗證、終止判定、失敗統一為錯誤物件），測試入口 `node --test tests/js/` |
 | 提供端 | Flask 真實路由與序列化，測試入口 `python -m pytest tests/contracts` |
-| 正例 | 進度後接成功結果；取消事件；錯誤事件；保留任務成功 |
-| 反例 | 缺少終止事件視為失敗；忙碌 409；結果含 `NaN` 須被拒絕；欄位改名（`deletion_events` → `deletions`）須被抓到 |
-| 相容政策 | 允許新增欄位；移除或改名必填欄位、改變列舉值為破壞性變更，需 CR |
+| 正例 | 保留任務成功（含 `limits`）；進度與心跳後接成功結果；取消事件；`202`、`204` 無本文 |
+| 反例 | 跨源 403；不存在路徑 404 與不允許方法 405；未知任務 404（分析與 DELETE）；忙碌與重複上傳 409；上傳類型 415；空上傳 400；超限 413；不支援容器 415；串流中影片錯誤、模型未就緒、方法失敗、未預期錯誤；清理失敗 500；缺少終止事件；結果含 `NaN`；欄位改名（`deletion_events` → `deletions`）與錯誤物件改格式須被抓到 |
+| 相容政策 | 允許新增欄位，消費端忽略不認得的欄位；移除或改名必填欄位、改變列舉值、錯誤 `code` 或其 HTTP 狀態為破壞性變更，需 CR |
 
 ## 6. 資料設計
 
@@ -284,7 +308,7 @@ Flask 程序（app.py：路由、同源檢查、no-store；jobs.py：單一任�
 
 ### N05 繁體中文
 
-介面、錯誤訊息、安裝與操作說明使用繁體中文；程式識別字、檔名、API 欄位使用英文。量測：P09 逐一檢查畫面與錯誤碼對照表。
+介面、錯誤訊息、安裝與操作說明使用繁體中文；程式識別字、檔名、API 欄位使用英文。量測：P09 依 CT-001 錯誤碼表（含前端自產代碼）逐一檢查畫面訊息。
 
 ### N06 效能量測（不承諾即時）
 
@@ -337,7 +361,7 @@ Flask 程序（app.py：路由、同源檢查、no-store；jobs.py：單一任�
 
 - 單元（pytest）：`detectors/` 的時間軸、特徵、MAD、凍結、合併、狀態；合成數值序列精確驗證（TEST-02 測試先行）。
 - 整合（pytest＋Flask test client）：API、串流、取消、清理、錯誤碼；測試影片於執行時由程式產生到 `tmp_path`，不進版本控制（D12）。
-- 契約：CT-001 提供端 `python -m pytest tests/contracts`、消費端 `node --test tests/js/`。
+- 契約：CT-001 V2 提供端 `python -m pytest tests/contracts`（含錯誤碼表與 `detectors/errors.py` 一致）、消費端 `node --test tests/js/`。
 - 端到端真實 RAFT：至少一個不用模擬 RAFT 的 CPU 案例（P05-AC04、P09-AC01）。
 - 前端人工驗收：`tests/manual/frontend_checklist.md`，Chrome／Edge 以帶幀號測試片逐項勾選並截圖。
 
@@ -411,6 +435,7 @@ P09 納入計畫書 §8.1 全部驗收清單：真實雙光流、錯誤訊息、
 
 ### 規格演進與實作證據
 
+- W0029：使用者核准 CR-002，採用 ADR-003：API 回應以 HTTP 狀態碼表示成敗，全部錯誤使用單一錯誤物件 `{code, message}`，成功回應不加外層包裝。R04、R05、R06 失敗流程與第 4、5 章改依「API 回應通則」與錯誤碼表；CT-001 由 V1 改為 V2，新增 `limits`、`heartbeat`、`cleaning` 階段、24 個伺服器錯誤碼與 3 個前端自產代碼，案例由 8 個增為 25 個，既有欄位與代碼不改名；N05 與第 9 章改以錯誤碼表檢查。P06-T02、P06-T03、P06-AC02～P06-AC04、P07-T01、P07-T02、P07-AC05、P09-AC04 同步修訂。計畫書原檔不改，跨源 403、`/api/` 的 404／405／500 錯誤物件與 `202`／`204` 無本文為本規格補充；規則與規格版本不變。
 - W0028：使用者確認「驗收通過」，P05-AC01～P05-AC07 全部通過，P05 由待驗收改為已完成；CR-001 結案；需求正文不變，只更新 R01～R04 的驗收證據；P06 仍未取得開工授權。
 - W0027：P05 審查修正完成並重新送驗。R01 依 CR-001 拒絕極窄影片；R02 載明改用 CPU 時從第一組影格重算；R03 增加壓縮殘差併入規則，修正編碼影片的凍結終點提早與恢復點誤報；第 1 章名詞表增列四項並統一「無法判定區間」用語；CT-001 不變。
 - W0026：P05 依程式碼審查退回修正；CR-001 核准，R01 增加「縮放後短邊 ≥ 7 像素」的驗證條件，取代計畫書 §4.2 的警告；R02、R03、R04 需求正文不變；CT-001 不變。

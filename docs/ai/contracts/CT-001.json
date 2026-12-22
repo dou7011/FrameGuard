@@ -1,33 +1,133 @@
 {
   "id": "CT-001",
-  "version": "V1",
+  "version": "V2",
   "consumer": "前端 NDJSON 解析與狀態判定（static/js/ndjson.js）",
   "provider": "Flask 本機任務 API（app.py）",
-  "compatibility": "允許新增欄位；移除或改名必填欄位、改變列舉值或錯誤 code 為破壞性變更，需 CR",
+  "compatibility": "允許新增欄位，消費端忽略不認得的欄位；移除或改名必填欄位、改變列舉值、錯誤 code 或 code 對應的 HTTP 狀態為破壞性變更，需 CR；消費端遇到不認得的錯誤 code 仍視為失敗並顯示 message",
+  "conventions": [
+    "HTTP 狀態碼表示成功或失敗，回應本文不重複狀態碼",
+    "成功回應不加外層包裝：201 直接回資料物件，200 回 NDJSON 串流，202 與 204 沒有本文",
+    "全部錯誤使用同一個錯誤物件 {\"code\",\"message\"}：HTTP 錯誤的本文就是錯誤物件，串流錯誤為 {\"type\":\"error\"} 加上同樣兩個欄位；同一 code 在串流前或串流中出現時意義相同",
+    "code 為大寫蛇形字串，只能取 error_codes 列出的值；message 為非空繁體中文，說明原因與下一步，不含堆疊、例外原文、本機路徑或使用者檔名",
+    "所有 /api/ 回應（含錯誤、202、204 與串流）帶 Cache-Control: no-store；JSON 本文為 application/json，串流為 application/x-ndjson，皆為 UTF-8",
+    "/api/ 下不存在的路徑、不允許的方法與未預期例外也回錯誤物件，不回 HTML 錯誤頁",
+    "欄位與列舉值為小寫蛇形；數值不得為 NaN 或 Infinity，無法計算時為 null"
+  ],
+  "schemas": {
+    "error": {
+      "code": "必填字串，只能取 error_codes 的 code",
+      "message": "必填非空字串，繁體中文"
+    },
+    "job": {
+      "job_id": "必填非空字串，不可預測，不含路徑分隔字元",
+      "device": "必填，cpu 或 cuda",
+      "limits": {
+        "max_upload_bytes": "必填正整數，目前 209715200",
+        "max_duration_s": "必填正數，目前 120",
+        "min_frame_count": "必填正整數，目前 17",
+        "reservation_timeout_s": "必填正數，目前 60（LOCAL-02）"
+      }
+    },
+    "events": {
+      "progress": {
+        "stage": "必填，validating、preparing_model、analysis、summarizing、cleaning 之一",
+        "completed_pairs": "必填整數，大於或等於 0",
+        "total_pairs": "必填整數；validating 階段尚未得知時為 null",
+        "elapsed_s": "必填數值，大於或等於 0",
+        "device": "必填，cpu 或 cuda"
+      },
+      "heartbeat": {},
+      "result": {"data": "必填物件，欄位見 SPEC 第 5 章與案例「進度與心跳後接成功結果」"},
+      "cancelled": {},
+      "error": {"code": "同 schemas.error.code", "message": "同 schemas.error.message"}
+    },
+    "terminal_events": ["result", "cancelled", "error"]
+  },
+  "error_codes": [
+    {"code": "CROSS_ORIGIN_FORBIDDEN", "http_status": 403, "in_stream": false, "when": "Origin 或 Sec-Fetch-Site 不是同源"},
+    {"code": "ROUTE_NOT_FOUND", "http_status": 404, "in_stream": false, "when": "/api/ 下不存在的路徑"},
+    {"code": "METHOD_NOT_ALLOWED", "http_status": 405, "in_stream": false, "when": "路徑存在但不允許該方法"},
+    {"code": "JOB_NOT_FOUND", "http_status": 404, "in_stream": false, "when": "job_id 不存在、保留逾時或已超過終止狀態確認期"},
+    {"code": "JOB_BUSY", "http_status": 409, "in_stream": false, "when": "已有保留或分析中的任務"},
+    {"code": "JOB_ALREADY_STARTED", "http_status": 409, "in_stream": false, "when": "同一任務已開始上傳或分析"},
+    {"code": "EMPTY_UPLOAD", "http_status": 400, "in_stream": false, "when": "上傳本文為空"},
+    {"code": "UNSUPPORTED_CONTENT_TYPE", "http_status": 415, "in_stream": false, "when": "上傳的 Content-Type 不是 application/octet-stream"},
+    {"code": "FILE_TOO_LARGE", "http_status": 413, "in_stream": false, "when": "上傳超過 limits.max_upload_bytes"},
+    {"code": "UNSUPPORTED_FORMAT", "http_status": 415, "in_stream": true, "when": "不是 MP4 容器或不是 H.264 編碼；訊息取自 detectors/errors.py"},
+    {"code": "NO_VIDEO_STREAM", "http_status": 422, "in_stream": true, "when": "影片驗證失敗；訊息取自 detectors/errors.py"},
+    {"code": "ROTATION_UNSUPPORTED", "http_status": 422, "in_stream": true, "when": "影片驗證失敗；訊息取自 detectors/errors.py"},
+    {"code": "RESOLUTION_CHANGED", "http_status": 422, "in_stream": true, "when": "影片驗證失敗；訊息取自 detectors/errors.py"},
+    {"code": "TIMESTAMP_INVALID", "http_status": 422, "in_stream": true, "when": "影片驗證失敗；訊息取自 detectors/errors.py"},
+    {"code": "VFR_UNSUPPORTED", "http_status": 422, "in_stream": true, "when": "影片驗證失敗；訊息取自 detectors/errors.py"},
+    {"code": "VIDEO_TOO_LONG", "http_status": 422, "in_stream": true, "when": "影片驗證失敗；訊息取自 detectors/errors.py"},
+    {"code": "VIDEO_TOO_SHORT", "http_status": 422, "in_stream": true, "when": "影片驗證失敗；訊息取自 detectors/errors.py"},
+    {"code": "FRAME_TOO_NARROW", "http_status": 422, "in_stream": true, "when": "影片驗證失敗；訊息取自 detectors/errors.py"},
+    {"code": "FRAGMENTS_INCOMPLETE", "http_status": 422, "in_stream": true, "when": "影片驗證失敗；訊息取自 detectors/errors.py"},
+    {"code": "DECODE_FAILED", "http_status": 422, "in_stream": true, "when": "影片驗證失敗；訊息取自 detectors/errors.py"},
+    {"code": "MODEL_NOT_READY", "http_status": 503, "in_stream": true, "when": "RAFT 權重缺少或損毀"},
+    {"code": "ANALYSIS_FAILED", "http_status": null, "in_stream": true, "when": "任一光流方法執行失敗；只出現在串流中"},
+    {"code": "CLEANUP_FAILED", "http_status": 500, "in_stream": true, "when": "任務暫存目錄重試後仍無法刪除"},
+    {"code": "INTERNAL_ERROR", "http_status": 500, "in_stream": true, "when": "其他未預期例外，包含磁碟與記憶體錯誤"}
+  ],
+  "client_error_codes": [
+    {"code": "STREAM_INCOMPLETE", "when": "串流結束時沒有終止事件"},
+    {"code": "INVALID_RESPONSE", "when": "回應不是約定格式、缺少必填欄位、含 NaN 或 Infinity，或終止事件後仍有資料"},
+    {"code": "NETWORK_ERROR", "when": "連線失敗或中斷，且不是使用者主動取消"}
+  ],
   "cases": [
     {
       "name": "保留任務成功",
       "given": "沒有進行中的任務，模型權重已準備",
       "request": {"method": "POST", "path": "/api/jobs"},
-      "response": {"status": 201, "body": {"job_id": "<不可預測隨機字串>", "device": "cpu"}},
-      "expect": "job_id 為非空字串且不含路徑分隔字元；device 為 cpu 或 cuda"
+      "response": {
+        "status": 201,
+        "headers": {"Content-Type": "application/json", "Cache-Control": "no-store"},
+        "body": {"job_id": "<不可預測隨機字串>", "device": "cpu", "limits": {"max_upload_bytes": 209715200, "max_duration_s": 120, "min_frame_count": 17, "reservation_timeout_s": 60}}
+      },
+      "expect": "job_id 為非空字串且不含路徑分隔字元；device 為 cpu 或 cuda；limits 四個欄位皆為正數且與設定一致；本文沒有外層包裝"
     },
     {
       "name": "忙碌時拒絕保留",
       "given": "已有一個保留或分析中的任務",
       "request": {"method": "POST", "path": "/api/jobs"},
-      "response": {"status": 409, "body": {"code": "JOB_BUSY", "message": "<繁體中文說明>"}},
+      "response": {"status": 409, "headers": {"Content-Type": "application/json", "Cache-Control": "no-store"}, "body": {"code": "JOB_BUSY", "message": "<繁體中文說明>"}},
       "expect": "客戶端顯示忙碌原因，不開始上傳"
     },
     {
-      "name": "進度後接成功結果",
+      "name": "跨源請求被拒",
+      "given": "沒有進行中的任務",
+      "request": {"method": "POST", "path": "/api/jobs", "headers": {"Origin": "http://example.com"}},
+      "response": {"status": 403, "headers": {"Cache-Control": "no-store"}, "body": {"code": "CROSS_ORIGIN_FORBIDDEN", "message": "<繁體中文說明>"}},
+      "expect": "不建立任務；之後同源保留仍可成功"
+    },
+    {
+      "name": "不存在的 API 路徑",
+      "given": "任何狀態",
+      "request": {"method": "GET", "path": "/api/unknown"},
+      "response": {"status": 404, "headers": {"Content-Type": "application/json", "Cache-Control": "no-store"}, "body": {"code": "ROUTE_NOT_FOUND", "message": "<繁體中文說明>"}},
+      "expect": "回錯誤物件，不回 HTML 錯誤頁"
+    },
+    {
+      "name": "不允許的方法",
+      "given": "任何狀態",
+      "request": {"method": "GET", "path": "/api/jobs"},
+      "response": {"status": 405, "headers": {"Content-Type": "application/json", "Cache-Control": "no-store"}, "body": {"code": "METHOD_NOT_ALLOWED", "message": "<繁體中文說明>"}},
+      "expect": "回錯誤物件，不回 HTML 錯誤頁"
+    },
+    {
+      "name": "進度與心跳後接成功結果",
       "given": "已保留任務，上傳執行時產生的合成 CFR H.264 短片",
       "request": {"method": "POST", "path": "/api/jobs/{job_id}/analyze", "headers": {"Content-Type": "application/octet-stream"}},
       "response": {
         "status": 200,
         "headers": {"Content-Type": "application/x-ndjson", "Cache-Control": "no-store"},
         "lines": [
+          {"type": "progress", "stage": "validating", "completed_pairs": 0, "total_pairs": null, "elapsed_s": 0.0, "device": "cpu"},
+          {"type": "progress", "stage": "preparing_model", "completed_pairs": 0, "total_pairs": 16, "elapsed_s": 0.2, "device": "cpu"},
           {"type": "progress", "stage": "analysis", "completed_pairs": 1, "total_pairs": 16, "elapsed_s": 0.5, "device": "cpu"},
+          {"type": "heartbeat"},
+          {"type": "progress", "stage": "summarizing", "completed_pairs": 16, "total_pairs": 16, "elapsed_s": 2.9, "device": "cpu"},
+          {"type": "progress", "stage": "cleaning", "completed_pairs": 16, "total_pairs": 16, "elapsed_s": 3.0, "device": "cpu"},
           {"type": "result", "data": {
             "status": "none_detected",
             "video": {"width": 320, "height": 180, "fps": 30.0, "frame_count": 17, "duration_s": 0.5667, "pts_s": ["<17 個遞增數值>"]},
@@ -41,7 +141,56 @@
           }}
         ]
       },
-      "expect": "恰好一筆終止事件且為最後一行；status 為 suspected、none_detected、insufficient_evidence 之一；pts_s 長度為 frame_count，diff、ssim、各 motion 長度為 frame_count−1；數值不得為 NaN 或 Infinity，無法計算的門檻為 null；不含本機路徑；允許新增欄位"
+      "expect": "恰好一筆終止事件且為最後一行；progress 的 stage 依序出現，validating 的 total_pairs 為 null；heartbeat 只表示連線仍在，消費端忽略；status 為 suspected、none_detected、insufficient_evidence 之一；pts_s 長度為 frame_count，diff、ssim、各 motion 長度為 frame_count−1；數值不得為 NaN 或 Infinity，無法計算的門檻為 null；不含本機路徑；允許新增欄位"
+    },
+    {
+      "name": "找不到任務",
+      "given": "job_id 不存在或保留已逾時",
+      "request": {"method": "POST", "path": "/api/jobs/{unknown_job_id}/analyze", "headers": {"Content-Type": "application/octet-stream"}},
+      "response": {"status": 404, "headers": {"Content-Type": "application/json", "Cache-Control": "no-store"}, "body": {"code": "JOB_NOT_FOUND", "message": "<繁體中文說明>"}},
+      "expect": "不讀取上傳內容；客戶端提示重新開始分析"
+    },
+    {
+      "name": "重複上傳",
+      "given": "同一任務已在上傳或分析中",
+      "request": {"method": "POST", "path": "/api/jobs/{job_id}/analyze", "headers": {"Content-Type": "application/octet-stream"}},
+      "response": {"status": 409, "headers": {"Content-Type": "application/json", "Cache-Control": "no-store"}, "body": {"code": "JOB_ALREADY_STARTED", "message": "<繁體中文說明>"}},
+      "expect": "第一次上傳不受影響"
+    },
+    {
+      "name": "上傳類型錯誤",
+      "given": "已保留任務",
+      "request": {"method": "POST", "path": "/api/jobs/{job_id}/analyze", "headers": {"Content-Type": "multipart/form-data; boundary=x"}},
+      "response": {"status": 415, "headers": {"Content-Type": "application/json", "Cache-Control": "no-store"}, "body": {"code": "UNSUPPORTED_CONTENT_TYPE", "message": "<繁體中文說明>"}},
+      "expect": "不建立暫存檔"
+    },
+    {
+      "name": "空上傳",
+      "given": "已保留任務",
+      "request": {"method": "POST", "path": "/api/jobs/{job_id}/analyze", "headers": {"Content-Type": "application/octet-stream"}, "body": ""},
+      "response": {"status": 400, "headers": {"Content-Type": "application/json", "Cache-Control": "no-store"}, "body": {"code": "EMPTY_UPLOAD", "message": "<繁體中文說明>"}},
+      "expect": "任務暫存目錄已清除"
+    },
+    {
+      "name": "檔案超過上限",
+      "given": "已保留任務，上傳超過 209,715,200 bytes",
+      "request": {"method": "POST", "path": "/api/jobs/{job_id}/analyze", "headers": {"Content-Type": "application/octet-stream"}},
+      "response": {"status": 413, "headers": {"Content-Type": "application/json", "Cache-Control": "no-store"}, "body": {"code": "FILE_TOO_LARGE", "message": "<繁體中文說明>"}},
+      "expect": "串流前錯誤以 HTTP 狀態碼與 code／message 回應；客戶端顯示原因與重新選擇入口；任務暫存目錄已清除"
+    },
+    {
+      "name": "不支援的容器",
+      "given": "已保留任務，上傳執行時產生的 H.264 MKV",
+      "request": {"method": "POST", "path": "/api/jobs/{job_id}/analyze", "headers": {"Content-Type": "application/octet-stream"}},
+      "response": {"status": 415, "headers": {"Content-Type": "application/json", "Cache-Control": "no-store"}, "body": {"code": "UNSUPPORTED_FORMAT", "message": "僅支援 H.264 編碼的 MP4 影片，請先轉成固定幀率 H.264 MP4。"}},
+      "expect": "於串流開始前回應；message 與 detectors/errors.py 相同；任務暫存目錄已清除"
+    },
+    {
+      "name": "串流中影片錯誤",
+      "given": "已保留任務，上傳可變幀率 MP4，逐幀驗證時才發現",
+      "request": {"method": "POST", "path": "/api/jobs/{job_id}/analyze", "headers": {"Content-Type": "application/octet-stream"}},
+      "response": {"status": 200, "headers": {"Content-Type": "application/x-ndjson", "Cache-Control": "no-store"}, "lines": [{"type": "progress", "stage": "validating", "completed_pairs": 0, "total_pairs": null, "elapsed_s": 0.0, "device": "cpu"}, {"type": "error", "code": "VFR_UNSUPPORTED", "message": "不支援可變幀率影片，請先轉成固定幀率 H.264 MP4。"}]},
+      "expect": "code 與串流前回應時相同；客戶端顯示「分析未完成」、message 與重新選擇入口"
     },
     {
       "name": "取消事件",
@@ -58,18 +207,60 @@
       "expect": "客戶端顯示「分析未完成」與 message，不顯示「未發現明顯異常」"
     },
     {
+      "name": "光流方法失敗",
+      "given": "RAFT 推論拋出執行錯誤（測試注入）",
+      "request": {"method": "POST", "path": "/api/jobs/{job_id}/analyze", "headers": {"Content-Type": "application/octet-stream"}},
+      "response": {"status": 200, "lines": [{"type": "progress", "stage": "analysis", "completed_pairs": 3, "total_pairs": 16, "elapsed_s": 1.0, "device": "cpu"}, {"type": "error", "code": "ANALYSIS_FAILED", "message": "<繁體中文說明>"}]},
+      "expect": "不輸出 result；message 不含例外原文、堆疊或本機路徑；客戶端顯示「分析未完成」"
+    },
+    {
+      "name": "未預期錯誤",
+      "given": "分析中發生記憶體不足或其他未預期例外（測試注入）",
+      "request": {"method": "POST", "path": "/api/jobs/{job_id}/analyze", "headers": {"Content-Type": "application/octet-stream"}},
+      "response": {"status": 200, "lines": [{"type": "error", "code": "INTERNAL_ERROR", "message": "<繁體中文說明>"}]},
+      "expect": "message 不含例外原文、堆疊或本機路徑；任務暫存目錄已清除"
+    },
+    {
       "name": "缺少終止事件",
       "given": "串流在 progress 後中斷",
       "request": {"method": "POST", "path": "/api/jobs/{job_id}/analyze"},
       "response": {"status": 200, "lines": [{"type": "progress", "stage": "analysis", "completed_pairs": 8, "total_pairs": 16, "elapsed_s": 2.0, "device": "cpu"}]},
-      "expect": "消費端判定為失敗，不能以進度推定成功"
+      "expect": "消費端判定為失敗並產生 STREAM_INCOMPLETE，不能以進度推定成功"
     },
     {
-      "name": "檔案超過上限",
-      "given": "已保留任務，上傳超過 209,715,200 bytes",
-      "request": {"method": "POST", "path": "/api/jobs/{job_id}/analyze", "headers": {"Content-Type": "application/octet-stream"}},
-      "response": {"status": 413, "body": {"code": "FILE_TOO_LARGE", "message": "<繁體中文說明>"}},
-      "expect": "串流前錯誤以 HTTP 狀態碼與 code／message 回應；客戶端顯示原因與重新選擇入口"
+      "name": "結果含 NaN",
+      "given": "提供端錯誤地輸出非標準 JSON 數值",
+      "request": {"method": "POST", "path": "/api/jobs/{job_id}/analyze"},
+      "response": {"status": 200, "raw_lines": ["{\"type\":\"result\",\"data\":{\"shared\":{\"diff\":[NaN]}}}"]},
+      "expect": "消費端產生 INVALID_RESPONSE，不顯示結果；提供端序列化時不得產生此內容"
+    },
+    {
+      "name": "取消清理中",
+      "given": "分析中，子程序尚未結束",
+      "request": {"method": "DELETE", "path": "/api/jobs/{job_id}"},
+      "response": {"status": 202, "headers": {"Cache-Control": "no-store"}, "body": null},
+      "expect": "回應本文長度為 0；客戶端每秒重送同一 DELETE"
+    },
+    {
+      "name": "取消已清理",
+      "given": "任務已停止且暫存目錄已刪除",
+      "request": {"method": "DELETE", "path": "/api/jobs/{job_id}"},
+      "response": {"status": 204, "headers": {"Cache-Control": "no-store"}, "body": null},
+      "expect": "回應本文長度為 0；客戶端顯示已取消並回到可操作狀態"
+    },
+    {
+      "name": "取消未知任務",
+      "given": "job_id 不存在或已超過終止狀態確認期",
+      "request": {"method": "DELETE", "path": "/api/jobs/{unknown_job_id}"},
+      "response": {"status": 404, "headers": {"Content-Type": "application/json", "Cache-Control": "no-store"}, "body": {"code": "JOB_NOT_FOUND", "message": "<繁體中文說明>"}},
+      "expect": "客戶端顯示無法確認，不誤報已取消"
+    },
+    {
+      "name": "清理失敗",
+      "given": "任務暫存目錄重試刪除後仍失敗（測試注入）",
+      "request": {"method": "DELETE", "path": "/api/jobs/{job_id}"},
+      "response": {"status": 500, "headers": {"Content-Type": "application/json", "Cache-Control": "no-store"}, "body": {"code": "CLEANUP_FAILED", "message": "<繁體中文說明>"}},
+      "expect": "客戶端顯示清理失敗與 message，不顯示已取消"
     },
     {
       "name": "必填欄位改名負例",
@@ -77,6 +268,13 @@
       "request": {"method": "POST", "path": "/api/jobs/{job_id}/analyze"},
       "response": {"status": 200, "lines": [{"type": "result", "data": {"methods": {"farneback": {"deletions": []}}}}]},
       "expect": "提供端與消費端測試皆須判定失敗，證明破壞性變更會被抓到"
+    },
+    {
+      "name": "錯誤物件格式負例",
+      "given": "提供端把忙碌錯誤改成外層包裝並回 400",
+      "request": {"method": "POST", "path": "/api/jobs"},
+      "response": {"status": 400, "body": {"ok": false, "error": "JOB_BUSY"}},
+      "expect": "提供端測試因本文或狀態碼與 error_codes 不符而失敗；消費端判定為 INVALID_RESPONSE"
     }
   ]
 }
