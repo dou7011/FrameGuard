@@ -7,17 +7,20 @@ from pathlib import Path
 import av
 import cv2
 import numpy as np
+from av.stream import Disposition
 
 from detectors.errors import ErrorCode, VideoError
+from detectors.limits import MAX_DURATION_S, MIN_FRAME_COUNT
+from detectors.mp4 import is_missing_fragment_index
 
-MAX_DURATION_S = 120
-MIN_FRAME_COUNT = 17
 ANALYSIS_LONG_EDGE = 320
 MP4_FORMAT_NAME = "mp4"
 QUICKTIME_BRAND = "qt"
 H264_CODEC_NAME = "h264"
-QUANTIZATION_TOLERANCE_TICKS = 1
-MIN_PERIOD_TICKS_FOR_TOLERANCE = 4
+QUARTER_TURN_DEGREES = 90
+ROUNDING_TOLERANCE_TICKS = 1
+MILLISECOND = Fraction(1, 1000)
+MIN_PERIOD_PER_TOLERANCE = 4
 
 
 @dataclass(frozen=True)
@@ -43,59 +46,116 @@ def _select_h264_stream(container: av.container.InputContainer) -> av.VideoStrea
     if MP4_FORMAT_NAME not in container.format.name.split(",") or brand == QUICKTIME_BRAND:
         raise VideoError(ErrorCode.UNSUPPORTED_FORMAT)
     stream = container.streams.best("video")
-    if stream is None:
+    if stream is None or stream.disposition & Disposition.attached_pic:
         raise VideoError(ErrorCode.NO_VIDEO_STREAM)
-    if stream.codec_context.name != H264_CODEC_NAME:
+    if stream.codec_context is None or stream.codec_context.name != H264_CODEC_NAME:
         raise VideoError(ErrorCode.UNSUPPORTED_FORMAT)
     return stream
 
 
 @contextmanager
-def _open_video(path: Path) -> Iterator[tuple[av.container.InputContainer, av.VideoStream]]:
+def _open_video(path: Path) -> Iterator[av.VideoStream]:
     try:
-        with av.open(str(path), options={"protocol_whitelist": "file"}) as container:
+        with av.open(
+            str(path), options={"protocol_whitelist": "file"}, metadata_errors="replace"
+        ) as container:
             stream = _select_h264_stream(container)
+            if is_missing_fragment_index(path):
+                raise VideoError(ErrorCode.FRAGMENTS_INCOMPLETE)
             stream.thread_type = "AUTO"
-            yield container, stream
-    except (av.error.FileNotFoundError, av.error.PermissionError):
+            yield stream
+    except (OSError, MemoryError):
         raise
     except av.error.FFmpegError as error:
         raise VideoError(ErrorCode.DECODE_FAILED) from error
 
 
-def _decode_frames(
-    container: av.container.InputContainer, stream: av.VideoStream
-) -> Iterator[av.VideoFrame]:
-    packet_count = 0
+def _quarter_turns(frame: av.VideoFrame) -> int:
+    turns, remainder = divmod(frame.rotation, QUARTER_TURN_DEGREES)
+    if remainder:
+        raise VideoError(ErrorCode.ROTATION_UNSUPPORTED)
+    return turns
+
+
+def _display_size(frame: av.VideoFrame) -> tuple[int, int]:
+    size = (frame.width, frame.height)
+    return size[::-1] if _quarter_turns(frame) % 2 else size
+
+
+def _upright_rgb(frame: av.VideoFrame) -> np.ndarray:
+    rgb = frame.to_ndarray(format="rgb24")
+    return np.ascontiguousarray(np.rot90(rgb, _quarter_turns(frame)))
+
+
+def _ends_before_declared_duration(
+    stream: av.VideoStream, frame_count: int, mean_frame_ticks: Fraction
+) -> bool:
+    missing_ticks = (stream.duration or 0) - frame_count * mean_frame_ticks
+    return missing_ticks > mean_frame_ticks / 2
+
+
+def _decode_frames(stream: av.VideoStream) -> Iterator[av.VideoFrame]:
+    packet_count = packet_ticks = frame_count = 0
     previous_pts: int | None = None
-    for packet in container.demux(stream):
+    first_layout: tuple[int, int, int] | None = None
+    for packet in stream.container.demux(stream):
         if packet.size:
             packet_count += 1
+            packet_ticks += packet.duration or 0
         for frame in packet.decode():
             if frame.is_corrupt:
                 raise VideoError(ErrorCode.DECODE_FAILED)
             if frame.pts is None or (previous_pts is not None and frame.pts <= previous_pts):
                 raise VideoError(ErrorCode.TIMESTAMP_INVALID)
-            if frame.rotation % 90:
-                raise VideoError(ErrorCode.UNSUPPORTED_FORMAT)
+            layout = (frame.width, frame.height, _quarter_turns(frame))
+            first_layout = first_layout or layout
+            if layout != first_layout:
+                raise VideoError(ErrorCode.RESOLUTION_CHANGED)
             previous_pts = frame.pts
+            frame_count += 1
             yield frame
-    if packet_count < stream.frames:
+    if not packet_count:
         raise VideoError(ErrorCode.DECODE_FAILED)
+    mean_frame_ticks = Fraction(packet_ticks, packet_count)
+    if packet_count < stream.frames and _ends_before_declared_duration(
+        stream, frame_count, mean_frame_ticks
+    ):
+        raise VideoError(ErrorCode.DECODE_FAILED)
+
+
+def _is_rounded_to_milliseconds(offsets: Sequence[int], millisecond_ticks: Fraction) -> bool:
+    return all(
+        abs(offset - round(offset / millisecond_ticks) * millisecond_ticks)
+        <= ROUNDING_TOLERANCE_TICKS
+        for offset in offsets
+    )
+
+
+def _timestamp_tolerance(
+    offsets: Sequence[int], time_base: Fraction, period: Fraction
+) -> Fraction | int:
+    millisecond_ticks = MILLISECOND / time_base
+    remux_tolerance = millisecond_ticks + ROUNDING_TOLERANCE_TICKS
+    if (
+        millisecond_ticks > 1
+        and period >= MIN_PERIOD_PER_TOLERANCE * remux_tolerance
+        and _is_rounded_to_milliseconds(offsets, millisecond_ticks)
+    ):
+        return remux_tolerance
+    if period >= MIN_PERIOD_PER_TOLERANCE * ROUNDING_TOLERANCE_TICKS:
+        return ROUNDING_TOLERANCE_TICKS
+    return 0
 
 
 def _resolve_frame_rate(
     pts: Sequence[int], time_base: Fraction, declared_rates: Sequence[Fraction | None]
 ) -> Fraction:
-    measured_period = Fraction(pts[-1] - pts[0], len(pts) - 1)
-    tolerance = (
-        QUANTIZATION_TOLERANCE_TICKS if measured_period >= MIN_PERIOD_TICKS_FOR_TOLERANCE else 0
-    )
+    offsets = [value - pts[0] for value in pts]
+    measured_period = Fraction(offsets[-1], len(offsets) - 1)
+    tolerance = _timestamp_tolerance(offsets, time_base, measured_period)
 
     def matches(period: Fraction) -> bool:
-        return all(
-            abs(value - pts[0] - index * period) <= tolerance for index, value in enumerate(pts)
-        )
+        return all(abs(value - index * period) <= tolerance for index, value in enumerate(offsets))
 
     if not matches(measured_period):
         raise VideoError(ErrorCode.VFR_UNSUPPORTED)
@@ -108,14 +168,12 @@ def _resolve_frame_rate(
 def probe_video(path: Path) -> VideoInfo:
     pts: list[int] = []
     width = height = 0
-    with _open_video(path) as (container, stream):
+    with _open_video(path) as stream:
         time_base = stream.time_base
         declared_rates = (stream.guessed_rate, stream.average_rate)
-        for frame in _decode_frames(container, stream):
+        for frame in _decode_frames(stream):
             if not pts:
-                width, height = frame.width, frame.height
-                if frame.rotation % 180:
-                    width, height = height, width
+                width, height = _display_size(frame)
             pts.append(frame.pts)
             if (pts[-1] - pts[0]) * time_base >= MAX_DURATION_S:
                 raise VideoError(ErrorCode.VIDEO_TOO_LONG)
@@ -137,18 +195,19 @@ def probe_video(path: Path) -> VideoInfo:
 
 
 def _scaled_rgb(frame: av.VideoFrame) -> np.ndarray:
-    rgb = frame.to_ndarray(format="rgb24")
-    scale = ANALYSIS_LONG_EDGE / max(frame.width, frame.height)
-    if scale < 1:
-        size = (max(1, round(frame.width * scale)), max(1, round(frame.height * scale)))
-        rgb = cv2.resize(rgb, size, interpolation=cv2.INTER_AREA)
-    return np.ascontiguousarray(np.rot90(rgb, frame.rotation // 90))
+    rgb = _upright_rgb(frame)
+    height, width = rgb.shape[:2]
+    scale = ANALYSIS_LONG_EDGE / max(width, height)
+    if scale >= 1:
+        return rgb
+    size = (max(1, round(width * scale)), max(1, round(height * scale)))
+    return cv2.resize(rgb, size, interpolation=cv2.INTER_AREA)
 
 
 def iter_frames(path: Path) -> Iterator[Frame]:
-    with _open_video(path) as (container, stream):
+    with _open_video(path) as stream:
         first_pts = 0
-        for index, frame in enumerate(_decode_frames(container, stream)):
+        for index, frame in enumerate(_decode_frames(stream)):
             if index == 0:
                 first_pts = frame.pts
             rgb = _scaled_rgb(frame)
