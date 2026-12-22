@@ -29,11 +29,22 @@
       "argv": ["python", "-m", "pytest"]
     },
     {
-      "name": "node test",
+      "name": "CT-001 消費端",
       "cwd": ".",
       "argv": ["node", "--test", "tests/js/"]
+    },
+    {
+      "name": "CT-001 提供端",
+      "cwd": ".",
+      "argv": ["python", "-m", "pytest", "tests/contracts"]
     }
   ],
-  "contracts": [],
-  "noContractsReason": "本階段尚無 API 邊界，CT-001 於 P06 實作"
+  "contracts": [
+    {
+      "id": "CT-001",
+      "fixture": "docs/ai/contracts/CT-001.json",
+      "consumer": "CT-001 消費端",
+      "provider": "CT-001 提供端"
+    }
+  ]
 }

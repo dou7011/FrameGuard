@@ -44,7 +44,7 @@
     "terminal_events": ["result", "cancelled", "error"]
   },
   "error_codes": [
-    {"code": "CROSS_ORIGIN_FORBIDDEN", "http_status": 403, "in_stream": false, "when": "Origin 或 Sec-Fetch-Site 不是同源"},
+    {"code": "CROSS_ORIGIN_FORBIDDEN", "http_status": 403, "in_stream": false, "when": "Origin 或 Sec-Fetch-Site 不是同源，或 Host 不是 127.0.0.1、localhost"},
     {"code": "ROUTE_NOT_FOUND", "http_status": 404, "in_stream": false, "when": "/api/ 下不存在的路徑"},
     {"code": "METHOD_NOT_ALLOWED", "http_status": 405, "in_stream": false, "when": "路徑存在但不允許該方法"},
     {"code": "JOB_NOT_FOUND", "http_status": 404, "in_stream": false, "when": "job_id 不存在、保留逾時或已超過終止狀態確認期"},

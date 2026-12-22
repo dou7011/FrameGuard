@@ -1,5 +1,6 @@
 import json
 from collections.abc import Callable
+from itertools import count
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -190,6 +191,23 @@ def test_cancellation_before_start_does_not_load_the_model(
     with pytest.raises(AnalysisCancelledError):
         analyze(moving_video, is_cancelled=lambda: True)
 
+    assert not flows.is_model_loaded
+
+
+def test_cancellation_while_the_video_is_validated_stops_before_the_model_is_prepared(
+    flows: FakeFlows, moving_video: Path
+) -> None:
+    checks = count(1)
+    stages = []
+
+    with pytest.raises(AnalysisCancelledError):
+        analyze(
+            moving_video,
+            on_progress=lambda progress: stages.append(progress.stage),
+            is_cancelled=lambda: next(checks) == 5,
+        )
+
+    assert stages == [Stage.VALIDATING]
     assert not flows.is_model_loaded
 
 

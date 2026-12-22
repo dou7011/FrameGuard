@@ -1,4 +1,4 @@
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from fractions import Fraction
@@ -175,13 +175,19 @@ def _analysis_size(width: int, height: int) -> tuple[int, int]:
     return max(1, round(width * scale)), max(1, round(height * scale))
 
 
-def probe_video(path: Path) -> VideoInfo:
+def check_container(path: Path) -> None:
+    with _open_video(path):
+        pass
+
+
+def probe_video(path: Path, on_frame: Callable[[], None] = lambda: None) -> VideoInfo:
     pts: list[int] = []
     width = height = 0
     with _open_video(path) as stream:
         time_base = stream.time_base
         declared_rates = (stream.guessed_rate, stream.average_rate)
         for frame in _decode_frames(stream):
+            on_frame()
             if not pts:
                 width, height = _display_size(frame)
                 if min(_analysis_size(width, height)) < MIN_ANALYSIS_SHORT_EDGE:

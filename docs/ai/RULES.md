@@ -1,8 +1,8 @@
 # FrameGuard 採用規則
 
 <!-- project-pilot:begin -->
-> 專案同步：W0029（P06）｜當前：P06（待開始）
-<!-- project-pilot:baseline W0029 {"API-01": "f4602cbd14c128d2", "API-02": "e54f2156cf435ad5", "API-03": "4c332dc2ec1d0af5", "API-04": "f3b21f2f23da893f", "API-05": "4611c52dd22fdc9f", "API-06": "1f23e297e5909857", "API-07": "99071ed7ab8b9db5", "API-08": "0fe4a04e56c526ba", "API-09": "0c0a1acd72eaec56", "CORE-01": "e28235e1d6d4c027", "CORE-02": "def4c9e75395d947", "CORE-03": "8cff23d90a56994d", "CORE-04": "7ba815d4c616706c", "CORE-05": "cd143b1fd122c1cf", "CORE-06": "0296061caab42371", "CORE-07": "f70c06c2f9b76e7d", "CORE-08": "68ec3dbec58945f9", "CORE-09": "e6c35b113bc2a48a", "CORE-10": "28c8d8b0b7b952a4", "CORE-11": "e9ab9d813816a042", "CORE-12": "eaf5e924679d2149", "CORE-13": "65fcef9619b5b105", "CORE-14": "a6a91556a8521053", "FLASK-01": "dd6c14d59a226748", "FLASK-02": "c36a8de8371a1bfc", "FLASK-03": "a66ec4434674eaff", "FLASK-04": "3c4ac860bb37b5ef", "GIT-01": "bf204e9f0f2ed72b", "GIT-02": "9234e58ab19e3548", "GIT-03": "b60c17738a506f2f", "GIT-04": "2830cc580da0153c", "GIT-05": "6563e11871b16f86", "JS-01": "ae3a93eb85cbb4df", "JS-02": "5ba2042fdb837cbd", "JS-03": "fc62f882cac4415a", "LOCAL-01": "2d1693aae13c06b7", "LOCAL-02": "f449911762a51abe", "LOCAL-03": "74487c8673a0210b", "P01": "ac9458bbeec8f0ab", "P02": "1f06a09425ef6016", "P03": "155b207ae762e31e", "P04": "40c2b20502519d5f", "P05": "710eaca3d410e33d", "P06": "18ae309d737393f8", "P07": "016cb1f12e76dc11", "P08": "4e6c3ddd491ae18a", "P09": "a25d19167e21dfb7", "PY-01": "238266623b1f2701", "PY-02": "36478e469843a2ec", "PY-03": "7f3520e3e27a8ebf", "PY-04": "8524e3aa7a6cb92e", "RULES": "1aca1ad01a6bcf5b", "SPEC": "c13366da6499d8b6", "TEST-01": "e703842b850ea9c7", "TEST-02": "322959419fa0a81a", "WEB-01": "c638cce0d2133082", "WEB-02": "69956d83321825e8", "WEB-03": "400c1b42b7719b55", "WEB-04": "3c1b9fd8f375b744", "WEB-05": "7b54f45b3d36a4ab", "confirmations": "dbc5451f05866a35", "management": {"ADR-001": "c64655da1f1c1809", "ADR-002": "78dca445d81ed7e9", "ADR-003": "e3c5b1ca5871ff74", "CR-001": "1a6e93d0424d5829", "CR-002": "26e584cbe8da5369"}, "planning": "W0001"} -->
+> 專案同步：W0035（P06）｜當前：P07（待開始）
+<!-- project-pilot:baseline W0035 {"API-01": "f4602cbd14c128d2", "API-02": "e54f2156cf435ad5", "API-03": "4c332dc2ec1d0af5", "API-04": "f3b21f2f23da893f", "API-05": "4611c52dd22fdc9f", "API-06": "1f23e297e5909857", "API-07": "99071ed7ab8b9db5", "API-08": "0fe4a04e56c526ba", "API-09": "0c0a1acd72eaec56", "CORE-01": "e28235e1d6d4c027", "CORE-02": "def4c9e75395d947", "CORE-03": "8cff23d90a56994d", "CORE-04": "7ba815d4c616706c", "CORE-05": "cd143b1fd122c1cf", "CORE-06": "0296061caab42371", "CORE-07": "f70c06c2f9b76e7d", "CORE-08": "68ec3dbec58945f9", "CORE-09": "e6c35b113bc2a48a", "CORE-10": "28c8d8b0b7b952a4", "CORE-11": "e9ab9d813816a042", "CORE-12": "eaf5e924679d2149", "CORE-13": "65fcef9619b5b105", "CORE-14": "a6a91556a8521053", "FLASK-01": "dd6c14d59a226748", "FLASK-02": "c36a8de8371a1bfc", "FLASK-03": "a66ec4434674eaff", "FLASK-04": "3c4ac860bb37b5ef", "GIT-01": "bf204e9f0f2ed72b", "GIT-02": "9234e58ab19e3548", "GIT-03": "b60c17738a506f2f", "GIT-04": "2830cc580da0153c", "GIT-05": "6563e11871b16f86", "JS-01": "ae3a93eb85cbb4df", "JS-02": "5ba2042fdb837cbd", "JS-03": "fc62f882cac4415a", "LOCAL-01": "2d1693aae13c06b7", "LOCAL-02": "e5f639083ed2bb15", "LOCAL-03": "74487c8673a0210b", "P01": "ac9458bbeec8f0ab", "P02": "1f06a09425ef6016", "P03": "155b207ae762e31e", "P04": "40c2b20502519d5f", "P05": "710eaca3d410e33d", "P06": "e9328d3f417f5a7c", "P07": "f44db9a072323a67", "P08": "4e6c3ddd491ae18a", "P09": "1a9ec5f115cf46ec", "PY-01": "238266623b1f2701", "PY-02": "36478e469843a2ec", "PY-03": "7f3520e3e27a8ebf", "PY-04": "8524e3aa7a6cb92e", "RULES": "a7f71cbb99e31b83", "SPEC": "77e7b08aa8f0cfe5", "TEST-01": "e703842b850ea9c7", "TEST-02": "322959419fa0a81a", "WEB-01": "c638cce0d2133082", "WEB-02": "69956d83321825e8", "WEB-03": "400c1b42b7719b55", "WEB-04": "3c1b9fd8f375b744", "WEB-05": "7b54f45b3d36a4ab", "confirmations": "8c918e4fad538dae", "management": {"ADR-001": "c64655da1f1c1809", "ADR-002": "78dca445d81ed7e9", "ADR-003": "e3c5b1ca5871ff74", "CR-001": "1a6e93d0424d5829", "CR-002": "cdaf214e47cf427f", "CR-003": "56eca6dba44f4097"}, "planning": "W0001"} -->
 <!-- project-pilot:end -->
 
 版本：Project Pilot V1；個人規則庫 V1。來源：個人規則庫 project-pilot V1；採用日期：2026-12-21（Asia/Taipei）。本檔是獨立快照，版本不同時須先檢視差異與影響，經確認才套用。適用於本專案所有新增程式、測試、設定與文件。
@@ -15,7 +15,7 @@
 | 全專案（Git） | GIT-01～GIT-05、LOCAL-01 | D03：Git＋短期功能分支、繁中 commit | 提交前列差異並取得授權；合併前 `python3 docs/ai/quality.py` |
 | `tests/`、`tests/js/` | TEST-01、TEST-02 | pytest、node --test（D04、D11） | `python -m pytest`、`node --test tests/js/` |
 | `*.py`、`detectors/`、`scripts/`、`experiments/`、`tests/` | PY-01～PY-04（PY-04 例外） | Python 3.11、Ruff（D05、D06） | `ruff check .`、`ruff format --check .` |
-| `app.py`、`jobs.py` | FLASK-01～FLASK-04（FLASK-04 例外）、API-01～API-09、LOCAL-02 | 本機 Flask HTTP API（D08） | `python -m pytest tests/api tests/contracts` |
+| `app.py`、`request_handler.py`、`jobs.py`、`job_worker.py`、`job_events.py`、`workspace.py`、`api_errors.py`、`structured_log.py` | FLASK-01～FLASK-04（FLASK-04 例外）、API-01～API-09、LOCAL-02 | 本機 Flask HTTP API（D08） | `python -m pytest tests/api tests/contracts` |
 | `static/js/`、`tests/js/` | JS-01～JS-03 | 原生 JS、Biome（D07） | `biome check static/js tests/js`、`node --test tests/js/` |
 | `templates/`、`static/` | WEB-01～WEB-05（WEB-03 精簡版） | 瀏覽器單頁 UI（D09） | `tests/manual/frontend_checklist.md` 人工驗收 |
 | `requirements*.txt`、`static/vendor/`、模型權重 | CORE-07、LOCAL-03 | 依賴與授權（D10） | 交付前 `pip-audit -r requirements.txt`、`THIRD_PARTY_NOTICES` 核對 |
@@ -59,14 +59,14 @@
 - PY-03：時間、外部服務與檔案路徑在邊界提供；測試用隔離的暫存目錄及設定，避免依賴執行順序或正式環境。
 - PY-04：新專案以 `pyproject.toml` 宣告中繼資料與工具設定。選定一套格式化、lint 與型別檢查工具；既有專案沿用，不並存同類工具。
 
-### FLASK｜Flask（`app.py`、`jobs.py`）
+### FLASK｜Flask（`app.py`、`request_handler.py`）
 
 - FLASK-01：新多模組服務用應用工廠建立 app，先載入設定再初始化擴充套件，以 Blueprint 區分功能。既有小型應用僅在確有需要時拆分。
 - FLASK-02：`request`、`g` 與 `current_app` 留在 Flask 上下文；業務函式接收明確參數。請求結束釋放資源，交易失敗回滾。
 - FLASK-03：使用一致的錯誤處理器。正式環境不開偵錯模式；用隔離設定和 Flask 測試客戶端驗證路由、驗證失敗與授權。
 - FLASK-04：正式環境由外部提供高強度 `SECRET_KEY`；Cookie 設定 Secure、HttpOnly 與 SameSite，使用 Cookie 驗證的表單防範 CSRF。部署使用正式 WSGI 伺服器，不使用開發伺服器。
 
-### API｜HTTP 後端（`app.py` 路由、`jobs.py`）
+### API｜HTTP 後端（根目錄後端模組，見適用矩陣）
 
 - API-01：在邊界驗證請求、身分、資源歸屬及動作權限。輸入與回應使用明確欄位，不直接暴露持久化模型。測試合法、缺欄位、無權及不存在的情境。
 - API-02：路由負責協定轉換，業務規則與資料存取分離。契約明列方法、路徑、請求、回應、狀態碼、錯誤格式與相容性。規劃新 API 時依專案需求比較錯誤格式，例如 `code`／`message` 與 RFC 9457 Problem Details 擴充 `code`，說明取捨並由使用者決定；未決定時不強制採用任一格式。既有 API 保留已確認的契約，變更先評估相容性並取得核准。錯誤可追蹤，不回傳內部堆疊。
@@ -95,7 +95,7 @@
 ### LOCAL｜本專案新增規則
 
 - LOCAL-01：合併到 `main` 前，在專案根目錄執行 `python3 docs/ai/quality.py`，`docs/ai/quality.json` 列出的必要檢查（`ruff check .`、`ruff format --check .`、Biome 檢查 `static/js` 與 `tests/js`、`python -m pytest`、`node --test tests/js/` 與 CT-001 雙方測試）必須全部以結束碼 0 通過；任一失敗不得合併。CI 不在此規則範圍，加入前另行核准。
-- LOCAL-02：取消、逾時與心跳採 `config.py` 具名常數，初始值為：按下取消後 2 秒內 UI 顯示「取消中」；協作停止寬限 5 秒，逾時僅終止該任務子程序；按下取消後 10 秒內清理完成並由 `DELETE` 回 `204`；分析期間每 5 秒送一次心跳，連續 3 次寫入失敗視為斷線並清理；任務保留後 60 秒未開始上傳即釋放。數值可在展示機實測後經記錄調整，驗收以當時 `config.py` 的值為準。
+- LOCAL-02：取消、逾時與心跳採 `config.py` 具名常數，初始值為：按下取消後 2 秒內 UI 顯示「取消中」；協作停止寬限 5 秒，逾時僅終止該任務子程序；按下取消後 10 秒內清理完成並由 `DELETE` 回 `204`；分析期間每 5 秒送一次心跳，寫入失敗一次或連續 3 個心跳間隔沒有收送即視為斷線並清理；任務保留後 60 秒未開始上傳即釋放。數值可在展示機實測後經記錄調整，驗收以當時 `config.py` 的值為準。
 - LOCAL-03：交付前（P09）執行 `pip-audit -r requirements.txt` 並記錄結果；有已知漏洞須升級、說明不受影響理由或登記技術債。`THIRD_PARTY_NOTICES` 必須列出所有隨附前端資源（例如 Chart.js）與 RAFT Small 權重的名稱、版本、來源與授權。此檢查需連網，不列入每次合併的必要檢查。
 
 ## 差異、例外與調整
@@ -112,3 +112,4 @@
 ## 規則異動紀錄
 
 - W0001：初選 CORE、GIT、TEST、PY、FLASK、API、JS、WEB 全組；新增 LOCAL-01～LOCAL-03；PY-04、FLASK-04 列例外，WEB-03 採精簡版，JS-01 及 API-01、API-07、API-09 記不適用；依據為整合後計畫書 v1.1 與 2026-12-21 訪談確認。
+- W0033：LOCAL-02 的斷線判定改為「寫入失敗一次或連續 3 個心跳間隔沒有收送」，因串流第一次寫入失敗後無法再寫入；秒數與次數不變，比原條文嚴格（CR-003）。適用矩陣列入 P06 新增的後端模組。影響 P06。

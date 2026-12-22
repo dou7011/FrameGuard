@@ -1,6 +1,6 @@
 # FrameGuard｜監視器影片刪幀與凍結偵測系統
 
-> 狀態：開發中。環境檢查、光流比較、影片讀取、測試資料產生器與單片分析已可由命令列使用；網頁與評估尚未實作，標示「待確認」者在對應階段完成前不可使用。最新進度見 [STATUS.md](docs/ai/STATUS.md)。
+> 狀態：開發中。環境檢查、光流比較、影片讀取、測試資料產生器與單片分析已可由命令列使用；本機分析 API 已可啟動，網頁操作介面與評估尚未實作，標示「待確認」者在對應階段完成前不可使用。最新進度見 [STATUS.md](docs/ai/STATUS.md)。
 
 ## 專案簡介
 
@@ -49,13 +49,18 @@ python -m scripts.check_env
 
 ## 啟動方式
 
-待確認（P06 完成後可用）：
+先執行一次 `python -m scripts.prepare_model` 準備 RAFT 權重，再執行：
 
 ```sh
 python app.py
 ```
 
-啟動後於瀏覽器開啟 `http://127.0.0.1:<埠號>`（埠號待確認）。
+啟動後於瀏覽器開啟 `http://127.0.0.1:8765`，按 Ctrl+C 停止。目前頁面只顯示服務已啟動，操作介面待 P07 完成。
+
+- 只接受本機連線，一次只分析一部影片；連接埠固定為 8765（`config.py` 的 `SERVER_PORT`），已被使用時會顯示原因並結束。
+- 上傳上限、取消與斷線的時限集中在 `config.py` 的 `JobConfig`。
+- 執行紀錄以單行 JSON 輸出到標準錯誤，含請求或任務代碼、結果與耗時（秒），時刻為 UTC；不含檔名、路徑、分析結果與完整任務 ID。
+- API 的路由、回應格式與錯誤碼見 [SPEC.md 第 5 章](docs/ai/SPEC.md)與 [CT-001](docs/ai/contracts/CT-001.json)。
 
 ### 以命令列分析一部影片
 
@@ -72,11 +77,12 @@ python -m detectors.analyzer 影片.mp4
 
 ## 測試方式
 
-待確認（P01 起逐步可用）：
+需先準備 RAFT 權重；完整測試在開發機約需數分鐘。
 
 ```sh
 python -m pip install -r requirements-dev.txt
 python -m pytest
+python -m pytest tests/api tests/contracts
 ruff check .
 ruff format --check .
 node --test tests/js/
@@ -110,7 +116,7 @@ python -m experiments.frame_clips --output datasets/frame_clips
 
 ## 資料生命週期
 
-不保存影片與分析結果。上傳的影片只暫存在作業系統暫存區中本程式專屬的任務目錄，分析完成、取消、失敗或斷線即刪除；結果只存在目前網頁，重新整理後無法復原。不使用資料庫或瀏覽器持久儲存。實驗資料只存在操作者指定的資料夾，且不進版本控制。
+不保存影片與分析結果。上傳的影片只暫存在作業系統暫存區中本程式專屬的任務目錄，分析完成、取消、失敗或斷線即刪除；程式被強制關閉時，殘留的檔案會在下次啟動時清除，且只清除本程式留下的目錄；結果只存在目前網頁，重新整理後無法復原。不使用資料庫或瀏覽器持久儲存。實驗資料只存在操作者指定的資料夾，且不進版本控制。
 
 ## 模型來源與授權
 

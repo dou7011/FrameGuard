@@ -530,3 +530,113 @@
 - 人工決定：無
 - 驗收依據：本次為需求變更核准，不是階段驗收；P06、P07、P09 尚未簽收，P05 簽收不變
 - 交接：文件變更全部未提交；P06 仍為待開始，未取得開工授權不得實作；開工後依 CT-001 V2 先寫提供端與消費端的失敗測試
+
+## W0030 P06 開始實作本機任務 API、取消清理與 CT-001 契約
+
+- 時間與工作者：2026-12-22T14:40+08:00，Claude Code（P06 實作工作階段）
+- 開工確認：P06 使用者於 2026-12-22 明確回覆「我授權P6開工」，範圍為 P06-T01～P06-T04 及 P06-AC01～P06-AC05
+- 任務與狀態：P06 由待開始改為進行中；目前進行 P06-T01
+- 規格確認：V1 沿用，未變更需求與驗收條件
+- 影響階段：P06
+- 異動規則：無
+- 規則待辦：無
+- 管理項目：無新增案件
+- 變更與原因：登記開工授權，尚無程式變更
+- 工作區：main;head=1a7e400;working_tree=docs-only
+- 關卡結果：尚未執行 P06 品質關卡
+- 驗證：開工前 sync --check 與 --ready 通過；RAFT 權重已在快取中；尚無 P06 測試或實作證據
+- 人工決定：無
+- 驗收依據：P06-AC01～P06-AC05 尚未執行
+- 交接：下一步先寫 `tests/api/` 的任務生命週期失敗測試，再實作 `jobs.py`
+
+## W0031 P06 完成實作與自動驗收、等待人工驗收
+
+- 時間與工作者：2026-12-22T15:06+08:00，Claude Code（P06 實作工作階段）
+- 任務與狀態：P06-T01～P06-T04 已落實；P06-AC01～P06-AC05 已有自動測試證據；P06 由進行中改為待驗收
+- 開工確認：P06 沿用 W0030 使用者授權範圍
+- 規格確認：V1 沿用，未變更需求與驗收條件
+- 影響階段：P06、P07、P09
+- 異動規則：無
+- 規則待辦：無
+- 管理項目：CR-002、ADR-001、ADR-003 依既有決定實作，無新增案件
+- 變更與原因：新增 `app.py`、`jobs.py`、`workspace.py`、`api_errors.py`、`templates/index.html`（最小頁面，供 `GET /`）、`static/js/ndjson.js`、`static/js/api.js`（契約消費端須驗證真實請求）、`tests/api/`、`tests/contracts/`、`tests/js/` 三檔、`tests/conftest.py`、`tests/api_harness.py`、`tests/analysis_doubles.py`；`config.py` 增加 `JobConfig` 與伺服器位址，`DetectionConfig` 數值不變；`detectors/video.py` 增加只檢查容器的 `check_container`；`quality.json` 登錄 CT-001 雙方；README、AGENTS.md 更新實際指令。訊息通道用 Pipe 取代 Queue，避免子程序異常結束時父程序卡住；啟動清理以檔案鎖判斷其他執行個體是否仍在使用；`Host` 只接受本機名稱以防 DNS 重新綁定；連接埠固定 8765
+- 工作區：main;head=1a7e400;working_tree=modified;code=7a6178d1e6b2;python=3.11.9;av=15.1.0;ffmpeg=9.1
+- 關卡結果：{"baseline":"main;head=1a7e400;working_tree=modified;code=7a6178d1e6b2;python=3.11.9;av=15.1.0;ffmpeg=9.1","config":"a5b6bcd49d18de55154b0b686d50c4c929d49a0673cae3633f6a9facced1d9f6","contracts":["CT-001"],"checks":[{"name":"Ruff lint","cwd":".","argv":["ruff","check","."],"exitCode":0},{"name":"Ruff format","cwd":".","argv":["ruff","format","--check","."],"exitCode":0},{"name":"Biome","cwd":".","argv":["npx","--yes","@biomejs/biome@2.3.10","check","static/js","tests/js"],"exitCode":0},{"name":"pytest","cwd":".","argv":["python","-m","pytest"],"exitCode":0},{"name":"CT-001 消費端","cwd":".","argv":["node","--test","tests/js/"],"exitCode":0},{"name":"CT-001 提供端","cwd":".","argv":["python","-m","pytest","tests/contracts"],"exitCode":0}],"time":"2026-12-22T07:06:49.656595+00:00"}
+- 驗證：紅燈 `python -m pytest tests/api` 60 項、`node --test tests/js/` 73 項，皆為行為未實作；實際連線實測另發現兩個缺陷並先重現（紅燈 2 項）再修正：連線重置時 Werkzeug 未關閉串流而要等 15 秒備援、超過上限時客戶端收到重置而非 413；提供端契約測試於實作後撰寫，以欄位改名與錯誤格式兩個負例證明能抓到破壞；綠燈 完整 pytest 352 項（260 秒）、node test 75 項、提供端契約 26 項通過，Ruff、Ruff format、Biome 通過；實際執行 `python app.py` 以 HTTP 驗證：只監聽 127.0.0.1:8765、重複啟動顯示原因、17 幀影片以真實 RAFT 完成分析、CPU RAFT 推論中取消 0.78 與 1.25 秒完成清理、斷線 2.05 秒清理、上傳 210 MiB 收到 413、強制結束伺服器後重啟清除殘留；Ctrl+C 只以測試確認結束時會清空暫存，未在終端機實際按鍵；另以內建瀏覽器（Chromium）從首頁載入 `api.js`，同源保留、忙碌錯誤、完整分析與中止上傳後 DELETE（1.3 秒清理）皆正確，瀏覽器儲存為空；桌面 Chrome、Edge、CUDA、macOS 與 Linux 未實測
+- 已知限制：`probe_video` 逐幀驗證期間不檢查取消，最長等 5 秒寬限後強制結束，仍在 10 秒內；上傳停住又不關閉連線的非瀏覽器客戶端，最長 15 秒才釋放；清理失敗的目錄留到下次啟動才清除；伺服器存取日誌含完整 `job_id`，不含檔名、路徑與結果；每次分析需數秒啟動子程序，期間只有第一筆進度與心跳
+- 人工決定：無
+- 驗收依據：P06-AC01～P06-AC05 自動測試證據已保存；人工簽收仍未確認
+- 人工步驟：一、執行 `python app.py`，開啟 `http://127.0.0.1:8765` 應看到服務已啟動；二、另開 PowerShell 執行 `$job = (Invoke-RestMethod -Method Post http://127.0.0.1:8765/api/jobs).job_id; $job`，再執行 `curl.exe -N -H "Content-Type: application/octet-stream" --data-binary "@影片.mp4" "http://127.0.0.1:8765/api/jobs/$job/analyze"`，預期逐行出現進度，最後一行為 `result`；三、重做第二步並在分析中以第三個視窗執行 `curl.exe -i -X DELETE http://127.0.0.1:8765/api/jobs/<job_id>`，預期先回 202，再執行一次回 204，串流最後一行為 `cancelled`；四、執行 `Get-ChildItem $env:TEMP\frameguard-*\job-*`，預期沒有項目；五、按 Ctrl+C 停止伺服器，預期 `$env:TEMP` 沒有本次的 `frameguard-*` 目錄
+- 交接：變更全部未提交；等待組長人工驗收 P06，未取得確認前不得標已完成或開啟 P07
+
+## W0032 P06 依程式碼審查退回修正
+
+- 時間與工作者：2026-12-22T15:26+08:00，Claude Code（P06 審查修正工作階段）
+- 任務與狀態：P06 由待驗收改為需修改；重開 P06-T01～P06-T04 與 P06-AC01～P06-AC05
+- 開工確認：P06 使用者於 2026-12-22 審查報告後明確回覆「全部修正」，範圍為規範 3 項違規與 4 項判斷性問題、程式碼壞味道、規格 6 項不符或未完成，以及報告所列未同步的文件
+- 規格確認：V1 沿用，未變更需求；報告所列條文與實作的文字落差於修正時以 CR-003 處理
+- 影響階段：P06、P07、P09
+- 異動規則：無
+- 規則待辦：無
+- 管理項目：無新增案件
+- 變更與原因：審查以 HEAD 1a7e400 比較工作區，由使用者呼叫的技能啟動兩個唯讀審查代理，兩者皆已結束；主要發現為上傳停住或緩慢時取消逾時、上傳途中關閉伺服器會留下影片、未知任務仍讀取上傳內容、日誌非結構化且缺關聯 ID 與耗時、兩個逾時常數不在 `config.py`、子程序結束沒有直接驗證
+- 工作區：main;head=1a7e400;working_tree=modified;code=7a6178d1e6b2
+- 驗證失效：W0031 關卡結果因即將修改任務管理、上傳、日誌與前端解析而失效
+- 驗證：以實際連線重現：上傳停住後取消 13.7 秒才清理；每 0.5 秒送 100 位元組時 25 秒後仍為 202；上傳途中關閉後暫存區留下 1,966,080 位元組的影片；未知任務 5.0 秒後才回 404；客戶端直接關閉連線時 0.1 秒清理。W0031 已知限制所寫「最長 15 秒才釋放」不正確，持續緩慢上傳時不會釋放。尚未修正
+- 人工決定：退回
+- 驗收依據：P06 尚未簽收
+- 交接：下一步先寫失敗測試再修正，完成後重跑關卡並重新送驗
+
+## W0033 P06 完成審查修正、等待人工驗收
+
+- 時間與工作者：2026-12-22T15:53+08:00，Claude Code（P06 審查修正工作階段）
+- 任務與狀態：P06-T01～P06-T04 與 P06-AC01～P06-AC05 驗證通過；P06 由需修改改為待驗收
+- 開工確認：P06 沿用 W0032 使用者授權範圍
+- 規格確認：V1 依 W0032 使用者「全部修正」以 CR-003 對齊條文，斷線判定較原條文嚴格，其餘需求與驗收條件不變
+- 影響階段：P06、P07、P09
+- 異動規則：LOCAL-02
+- 規則待辦：LOCAL-02：斷線判定文字已依 CR-003 調整並適用後續變更；是否用此規則檢查整個專案待使用者選擇（不掃描／只讀檢查／檢查後提修正計畫），未選擇前不掃描
+- 管理項目：CR-003
+- 變更與原因：新增 `request_handler.py`，上傳讀取每 0.1 秒檢查一次是否被要求停止，因 Windows 上關閉連線不一定會喚醒等待中的讀取；取消與關閉伺服器都會立即中止上傳並等清理完成；未知任務不再讀取上傳；`probe_video` 增加逐幀回呼以檢查取消；`structured_log.py` 輸出單行 JSON，停用含完整 `job_id` 的 Werkzeug 存取日誌；`JobConfig` 納入強制結束與清空上傳的時限，並檢查寬限、強制結束與刪檔重試總和小於 10 秒；`jobs.py` 拆為 `jobs.py`、`job_worker.py`、`job_events.py`，錯誤碼狀態與訊息併成一張表；子程序異常結束時記錄結束碼；前端錯誤保留原始原因、型別字串改用具名常數；`release_lock` 移除，啟動清理測試改用真正異常結束的程序；契約測試改名寫出預期結果
+- 工作區：main;head=1a7e400;working_tree=modified;code=950c00688074;python=3.11.9;av=15.1.0;ffmpeg=9.1
+- 關卡結果：{"baseline":"main;head=1a7e400;working_tree=modified;code=950c00688074;python=3.11.9;av=15.1.0;ffmpeg=9.1","config":"a5b6bcd49d18de55154b0b686d50c4c929d49a0673cae3633f6a9facced1d9f6","contracts":["CT-001"],"checks":[{"name":"Ruff lint","cwd":".","argv":["ruff","check","."],"exitCode":0},{"name":"Ruff format","cwd":".","argv":["ruff","format","--check","."],"exitCode":0},{"name":"Biome","cwd":".","argv":["npx","--yes","@biomejs/biome@2.3.10","check","static/js","tests/js"],"exitCode":0},{"name":"pytest","cwd":".","argv":["python","-m","pytest"],"exitCode":0},{"name":"CT-001 消費端","cwd":".","argv":["node","--test","tests/js/"],"exitCode":0},{"name":"CT-001 提供端","cwd":".","argv":["python","-m","pytest","tests/contracts"],"exitCode":0}],"time":"2026-12-22T07:50:39.728113+00:00"}
+- 驗證：紅燈 14 項，指令為 `python -m pytest tests/api/test_jobs_api.py -k "stalled or closing or unknown_job"`（4 項）、`tests/api/test_logs.py tests/api/test_server.py`（9 項）、`tests/detectors/test_analyzer.py -k validated`（1 項）；前端保留原因與「客戶端收到 cancelled」、「無人取消的停住上傳逾時釋放」三項測試與實作同時或之後撰寫，未先跑紅燈；子程序已結束的斷言屬補強證據，加入時即通過；綠燈 完整 pytest 366 項（581 秒）、node test 76 項、提供端契約 26 項通過，Ruff、Ruff format、Biome 通過；pytest 較 W0031 的 260 秒久，實測當時單獨載入分析模組即需約 12 秒，時間集中在未變更的 PyTorch 與 TorchVision，未與修正前版本在相同負載下比較；實際執行 `python app.py`：上傳停住後取消 0.14 與 0.16 秒清理（修正前 13.7 秒）、未知任務立即回 404（修正前 5 秒）、30 幀影片以真實 RAFT 完成分析且無殘留、CPU RAFT 推論中取消 1.62 與 1.22 秒、上傳途中按 Ctrl+C 約 2 秒結束、結束碼 0 且暫存區清空、日誌不含完整任務 ID；200 MB 上傳約 0.5 秒；桌面 Chrome、Edge、CUDA、macOS 與 Linux 未實測，內建瀏覽器於本次修正後未重測
+- 已知限制：持續緩慢上傳且無人取消時仍占用唯一名額，直到傳完或取消；清理失敗的目錄留到下次啟動才清除；每次分析需數秒啟動子程序；W0031 所列上傳與日誌限制已解除
+- 人工決定：無
+- 驗收依據：P06-AC01～P06-AC05 自動測試證據已保存；人工簽收仍未確認
+- 人工步驟：一至三同 W0031；四、重新保留任務並上傳較大的影片，上傳或分析途中於伺服器視窗按 Ctrl+C，預期伺服器結束，且 `Get-ChildItem "$env:TEMP\frameguard-*"` 沒有項目；五、伺服器視窗的紀錄每行為 JSON，不出現影片檔名與完整任務 ID
+- 交接：變更全部未提交；等待組長人工驗收 P06 並選擇 LOCAL-02 掃描方式，未取得確認前不得標已完成或開啟 P07
+
+## W0034 P06 LOCAL-02 規則異動選擇不掃描
+
+- 時間與工作者：2026-12-22T16:37+08:00，Claude Code（P06 審查修正工作階段）
+- 任務與狀態：P06 維持待驗收；任務與驗收項目不變
+- 規格確認：V1 沿用，未變更需求與驗收條件
+- 影響階段：P06
+- 異動規則：無
+- 規則待辦：無
+- 管理項目：無新增案件
+- 變更與原因：使用者選擇不掃描，LOCAL-02 依 CR-003 調整後的文字只更新文件並適用後續變更；未做全案檢查，不聲稱其他既有程式已依新文字核對；只改文件，沒有程式變更
+- 工作區：main;head=1a7e400;working_tree=modified;code=950c00688074
+- 驗證：sync --check 與文件一致性檢查；程式雜湊與 W0033 關卡相同，沿用其結果，未重跑品質關卡
+- 人工決定：使用者於 2026-12-22 回覆「不掃描」
+- 驗收依據：P06 人工簽收仍未確認；此決定不等於階段驗收
+- 交接：變更全部未提交；等待組長依 W0033 的人工步驟驗收 P06
+
+## W0035 P06 人工驗收通過
+
+- 時間與工作者：2026-12-22T16:38+08:00，Claude Code（人工驗收登記）
+- 任務與狀態：P06-T01～P06-T04 已全部完成；P06-AC01～P06-AC05 已人工驗收通過；P06 由待驗收改為已完成
+- 開工確認：P06 沿用 W0030 的開工授權與 W0032 的修正授權；本次人工決定不包含 P07 開工、提交或推送授權
+- 規格確認：V1 沿用，未變更需求與驗收條件
+- 影響階段：P06、P07、P09
+- 異動規則：無
+- 規則待辦：無
+- 管理項目：CR-002、CR-003
+- 變更與原因：依使用者明確回覆「驗收通過」登記簽收，CR-003 隨之結案；CR-002 仍有 P07、P09 部分未實作，維持已核准；無程式變更
+- 工作區：main;head=1a7e400;working_tree=modified;code=950c00688074
+- 驗證：程式、測試、設定與契約檔雜湊與 W0033 相同；品質關卡沿用 W0033，本次僅文件變更，未重跑專案檢查；文件同步與一致性檢查
+- 人工決定：通過
+- 驗收依據：使用者於 2026-12-22 明確回覆「驗收通過」；回覆未附各步驟的操作結果、瀏覽器或作業系統資訊，W0033 所列未實測平台仍為未實測
+- 交接：P06 已人工簽收完成；P06 變更仍未提交；P07 仍為待開始，未取得開工授權不得實作
+

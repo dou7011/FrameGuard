@@ -173,7 +173,7 @@ class _Analysis:
         self._stop_if_cancelled()
         self._report(Stage.VALIDATING)
         with self.measured.preprocessing.measure():
-            info = probe_video(self.path)
+            info = probe_video(self.path, on_frame=self._stop_if_cancelled)
         self.total_pairs = info.frame_count - 1
 
         self._stop_if_cancelled()
