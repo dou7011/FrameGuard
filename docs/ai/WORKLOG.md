@@ -851,3 +851,40 @@
 - 人工決定：無；未人工簽收
 - 驗收依據：P08-AC04、P08-AC05 自動驗證證據已保存；人工驗收隨 P08 一併進行
 - 交接：變更全部未提交；下一步為實際影片的調參；寫入門檻後須重跑品質關卡再送驗
+
+## W0048 P08 依 CR-005 補上凍結的單特徵對照
+
+- 時間與工作者：2026-12-23T11:07+08:00，Claude Code（P08 健檢整合工作階段）
+- 開工確認：P08 沿用 W0039；說明研究問題二的缺口、影響與替代方案後，使用者於 2026-12-23 回覆「補做」，核准 CR-005
+- 任務與狀態：P08-T05 完成，P08-AC06 有自動測試證據；P08 維持已阻塞（P08-T02、P08-T03、P08-AC03 缺實際影片）
+- 規格確認：V1 沿用；依 CR-005 修訂 R09 的比較清單，新增 P08-T05、P08-AC06
+- 影響階段：P05、P08
+- 異動規則：無
+- 規則待辦：無
+- 管理項目：CR-005
+- 變更與原因：`detectors/events.py` 新增 `LowChangeLimits` 與 `find_freezes`，低變化條件可替換，活動檢查不變；`experiments/pipelines.py` 新增 `freeze_diff`、`freeze_ssim` 與各自的調參；`experiments/evaluate.py` 在報表與 `tuning.json` 列出兩者；補測試並更新操作清單。另整合兩份 AI 健檢與一份覆核意見於 `docs/project-review-2026-12-23.md`，其餘建議未核准
+- 工作區：feat/p08-freeze-baselines;head=277247a;working_tree=modified
+- 驗證：測試先行，先建立不判定的空殼，`pytest tests/experiments/test_pipelines.py tests/experiments/test_evaluate.py` 為 11 項不符預期、31 項通過；實作後完整 Python 測試分四批平行執行，共 432 項通過（含提供端契約 26 項）；Node 199 項、Ruff、Ruff format、Biome 通過；實際編碼的合成影片中，三組都檢出凍結片段，正常片沒有誤報。沒有使用 `quality.py` 執行，因此沒有關卡結果
+- 已知限制：沒有實拍影片，三組的優劣尚無數據；調參組試驗由 121 筆增為 131 筆
+- 人工決定：核准 CR-005；未人工簽收
+- 驗收依據：P08-AC06 自動測試證據已保存；人工驗收隨 P08 一併進行
+- 交接：變更全部未提交，含新檔 `docs/ai/changes/CR-005.md` 與 `docs/project-review-2026-12-23.md`；合併前須以 `quality.py` 重跑完整關卡
+
+## W0049 P08 調參前修正與過期文件更正
+
+- 時間與工作者：2026-12-23T11:57+08:00，Claude Code（P08 健檢整合工作階段）
+- 開工確認：P08 沿用 W0039；使用者於 2026-12-23 回覆「修必要 1～5 和文件錯字」及「必要8 幫我修改」
+- 任務與狀態：P08-T06 完成，P08-AC07、P08-AC08 有自動測試證據；P08 維持已阻塞（P08-T02、P08-T03、P08-AC03 缺實際影片）
+- 規格確認：V1 沿用；需求正文不變，屬既有 R02、R09、N06 的缺陷修正
+- 影響階段：P01、P02、P05、P07、P08、P09
+- 異動規則：無
+- 規則待辦：無
+- 管理項目：CR-005
+- 變更與原因：`detectors/flow.py` 與 `analyzer.py` 讓顯示卡載入或推論出錯時都改用 CPU 並警告；`detectors/video.py` 公開 `analysis_size`；新增 `experiments/environment.py`，`measurement.py`、`evaluate.py`、`pipelines.py` 記錄顯示卡、套件與 Git 版本，依硬體分組耗時，標示調參樣本不足並顯示進度；更正 `AGENTS.md` 指令表、`SPEC.md` 現況與追溯列、README、兩份人工操作清單及 `docs/project-review-2026-12-23.md`
+- 工作區：feat/p08-freeze-baselines;head=277247a;working_tree=modified;python=3.11.9;torch=2.7.1+cpu
+- 關卡結果：{"baseline":"feat/p08-freeze-baselines;head=277247a;working_tree=modified;python=3.11.9;torch=2.7.1+cpu","config":"023ae9ed69574de2e6e527d06fbfd5fe786072b2cdba6d22c61538b62cffde23","contracts":["CT-001"],"checks":[{"name":"Ruff lint","cwd":".","argv":["ruff","check","."],"exitCode":0},{"name":"Ruff format","cwd":".","argv":["ruff","format","--check","."],"exitCode":0},{"name":"Biome","cwd":".","argv":["npx","--yes","@biomejs/biome@2.3.10","check","static/js","tests/js"],"exitCode":0},{"name":"pytest","cwd":".","argv":["python","-m","pytest"],"exitCode":0},{"name":"CT-001 消費端","cwd":".","argv":["node","--test","tests/js/*.test.js"],"exitCode":0},{"name":"CT-001 提供端","cwd":".","argv":["python","-m","pytest","tests/contracts"],"exitCode":0}],"time":"2026-12-23T03:57:14.002535+00:00"}
+- 驗證：測試先行，修正前新測試共 23 項不符預期；修正後 `quality.py` 六項檢查通過：Python 454 項、Node 199 項、CT-001 提供端 26 項、Ruff、Ruff format、Biome；另以 640×360 合成影片加一個損壞檔執行調參組，報表顯示 320x180、標示缺少刪幀樣本與 1 部失敗
+- 已知限制：顯示卡行為以替身測試，沒有真實 NVIDIA 證據，由組長在 RTX 5060 Ti 16 GB 試跑；沒有實拍影片
+- 人工決定：核准修正必要 1～5、8；必要 6 由使用者之後執行；未人工簽收
+- 驗收依據：P08-AC07、P08-AC08 自動測試證據已保存；人工驗收隨 P08 一併進行
+- 交接：W0048 與 W0049 的變更全部未提交；評估電腦要等合併後才能從 `main` 取得修正

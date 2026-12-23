@@ -1,3 +1,4 @@
+import contextlib
 import hashlib
 import math
 import os
@@ -70,16 +71,27 @@ def choose_device(requested: str | torch.device | None = None) -> torch.device:
     return torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 
+def _build_raft_model(state_dict: dict[str, torch.Tensor], device: torch.device) -> torch.nn.Module:
+    model = _create_raft_model()
+    model.load_state_dict(state_dict)
+    model.eval()
+    model.to(device)
+    return model
+
+
 def load_raft_model(
     device: str | torch.device | None = None,
 ) -> tuple[torch.nn.Module, torch.device]:
     state_dict = _load_raft_state_dict()
     selected_device = choose_device(device)
-    model = _create_raft_model()
-    model.load_state_dict(state_dict)
-    model.eval()
-    model.to(selected_device)
-    return model, selected_device
+    try:
+        return _build_raft_model(state_dict, selected_device), selected_device
+    except RuntimeError as error:
+        if selected_device.type != "cuda":
+            raise
+        warnings.warn(f"CUDA 無法載入 RAFT 模型，已改用 CPU：{error}", RuntimeWarning, stacklevel=2)
+    cpu = torch.device("cpu")
+    return _build_raft_model(state_dict, cpu), cpu
 
 
 def _validate_grayscale_pair(previous: np.ndarray, current: np.ndarray) -> None:
@@ -183,13 +195,10 @@ class RaftRunner:
         _validate_raft_pair(previous, current)
         try:
             return self._compute_with_model(self.model, previous, current, self.device)
-        except (RuntimeError, torch.cuda.OutOfMemoryError) as error:
+        except RuntimeError as error:
             if self.device.type != "cuda":
                 raise
-            cuda_message = str(error).lower()
-            if "out of memory" not in cuda_message and "cuda" not in cuda_message:
-                raise
-            if torch.cuda.is_available():
+            with contextlib.suppress(RuntimeError):
                 torch.cuda.empty_cache()
 
             try:

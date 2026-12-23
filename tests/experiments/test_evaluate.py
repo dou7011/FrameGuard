@@ -7,7 +7,8 @@ import pytest
 from detectors.analyzer import AnalysisResult
 from detectors.errors import ERROR_MESSAGES, ErrorCode, VideoError
 from detectors.flow import ModelNotReadyError, is_raft_cache_ready
-from experiments import evaluate
+from experiments import evaluate, measurement
+from experiments.environment import Hardware
 from experiments.evaluate import EvaluationError, evaluate_dataset, main
 from experiments.splits import Split
 from tests.experiments.scenes import Scene
@@ -95,6 +96,21 @@ def test_report_scores_each_pipeline_by_event_kind_and_variant(dataset: FakeData
     assert pipelines["freeze"]["by_variant"]["freeze_15"]["tp"] == 1
 
 
+@pytest.mark.parametrize("pipeline", ["freeze_diff", "freeze_ssim"])
+def test_freeze_baselines_are_scored_as_freeze_events(dataset: FakeDataset, pipeline: str) -> None:
+    dataset.add("freeze_15")
+    dataset.add("normal", Scene().freeze(50, 80))
+
+    report = dataset.run()["pipelines"][pipeline]
+
+    assert report["event_kind"] == "freeze"
+    assert (report["overall"]["tp"], report["overall"]["fp"]) == (1, 1)
+    assert report["overall"]["mean_iou"] == 1
+    assert report["normal_false_positive_ratio"] == 1
+    cases = [row for row in dataset.rows("cases.csv") if row["pipeline"] == pipeline]
+    assert [(row["start_frame"], row["end_frame_exclusive"]) for row in cases] == [("50", "80")]
+
+
 def test_false_positive_in_normal_video_is_reported_as_ratio(dataset: FakeDataset) -> None:
     dataset.add("normal")
     dataset.add("normal", Scene().jump(60, "diff"))
@@ -141,7 +157,7 @@ def test_failed_video_is_listed_and_excluded_from_processing_speed(dataset: Fake
     ]
     assert (metrics["video_count"], metrics["analyzed_count"]) == (2, 1)
     timing = dataset.load("out", "timing.json")
-    assert timing["analysis_fps"] == 120 / 10
+    assert [group["analysis_fps"] for group in timing["groups"]] == [120 / 10]
     assert [video["file"] for video in timing["videos"]] != [failed]
     assert len(timing["videos"]) == 1
 
@@ -152,11 +168,50 @@ def test_timing_lists_both_flows_hardware_and_resolution(dataset: FakeDataset) -
     dataset.run()
 
     timing = dataset.load("out", "timing.json")
-    assert timing["hardware"]["processor"]
-    assert timing["flows"]["farneback"] == {"elapsed_s": 2.0, "pairs_per_second": 119 / 2}
-    assert timing["flows"]["raft_small"]["elapsed_s"] == 2.0
-    assert timing["videos"][0]["analysis_size"] == "64x48"
+    [group] = timing["groups"]
+    assert group["hardware"]["processor"]
+    assert group["flows"]["farneback"] == {"elapsed_s": 2.0, "pairs_per_second": 119 / 2}
+    assert group["flows"]["raft_small"]["elapsed_s"] == 2.0
     assert timing["videos"][0]["device"] == "cpu"
+    assert timing["packages"].keys() >= {"torch", "torchvision"}
+    assert timing["source_revision"].keys() == {"commit", "has_uncommitted_changes"}
+
+
+@pytest.mark.parametrize(
+    ("source_size", "analysis_size"), [((1280, 720), "320x180"), ((64, 48), "64x48")]
+)
+def test_timing_reports_the_size_that_was_really_analyzed(
+    dataset: FakeDataset, source_size: tuple[int, int], analysis_size: str
+) -> None:
+    dataset.add("normal", Scene(size=source_size))
+
+    dataset.run()
+
+    [video] = dataset.load("out", "timing.json")["videos"]
+    assert video["source_size"] == "x".join(map(str, source_size))
+    assert video["analysis_size"] == analysis_size
+
+
+def test_speed_is_never_averaged_across_different_hardware(
+    dataset: FakeDataset, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    card = Hardware("cpu", "card", "system")
+    cards = iter([card, card, Hardware("cpu", "other card", "system")])
+    monkeypatch.setattr(measurement, "current_hardware", lambda: next(cards))
+    dataset.add("normal", Scene(device="cuda"))
+    dataset.add("normal")
+    dataset.add("normal", Scene(device="cuda"))
+
+    dataset.run()
+
+    groups = dataset.load("out", "timing.json")["groups"]
+    assert [
+        (group["hardware"]["gpu"], group["device"], group["is_cpu_fallback"], group["video_count"])
+        for group in groups
+    ] == [("card", "cuda", False, 1), ("card", "cpu", True, 1), ("other card", "cuda", False, 1)]
+    messages = capsys.readouterr().err
+    assert "test1_normal.mp4 完成（顯示卡失敗，已改用 CPU）" in messages
+    assert "3 組不同的硬體或裝置" in messages
 
 
 def test_cases_list_false_positives_and_misses(dataset: FakeDataset) -> None:
@@ -203,8 +258,57 @@ def test_tuning_report_is_written_only_for_the_tuning_split(dataset: FakeDataset
     tuning = dataset.load("tune", "tuning.json")
     assert {"selected", "trials"} <= tuning.keys()
     assert "raft_small_min_delta" in tuning["selected"]["detection"]
+    assert tuning["selected"]["freeze_baseline_limits"].keys() == {"freeze_diff", "freeze_ssim"}
     assert not (dataset.root / "test" / "tuning.json").exists()
     assert dataset.load("test", "metrics.json")["settings"]["detection"]["raft_small_min_delta"]
+
+
+def test_tuning_without_any_analyzed_video_selects_nothing(
+    dataset: FakeDataset, capsys: pytest.CaptureFixture[str]
+) -> None:
+    dataset.add("deletion_15", VideoError(ErrorCode.DECODE_FAILED), split=Split.TUNE)
+
+    dataset.run(split=Split.TUNE)
+
+    tuning = dataset.load("out", "tuning.json")
+    assert tuning["selected"] is None
+    assert tuning["trials"] == []
+    assert tuning["untuned_event_kinds"] == ["deletion", "freeze"]
+    assert "沒有成功分析的影片" in capsys.readouterr().err
+
+
+def test_tuning_marks_event_kinds_without_samples_and_failed_videos(
+    dataset: FakeDataset, capsys: pytest.CaptureFixture[str]
+) -> None:
+    dataset.add("deletion_15", split=Split.TUNE)
+    dataset.add("freeze_15", VideoError(ErrorCode.DECODE_FAILED), split=Split.TUNE)
+
+    dataset.run(split=Split.TUNE)
+
+    tuning = dataset.load("out", "tuning.json")
+    assert tuning["selected"]
+    assert (tuning["analyzed_count"], tuning["failed_count"]) == (1, 1)
+    assert tuning["untuned_event_kinds"] == ["freeze"]
+    messages = capsys.readouterr().err
+    assert all(message in messages for message in tuning["warnings"])
+    assert any("凍結" in message for message in tuning["warnings"])
+    assert any("1 部" in message for message in tuning["warnings"])
+
+
+def test_complete_tuning_has_no_warnings_and_shows_progress(
+    dataset: FakeDataset, capsys: pytest.CaptureFixture[str]
+) -> None:
+    dataset.add("deletion_15", split=Split.TUNE)
+    dataset.add("freeze_15", split=Split.TUNE)
+
+    dataset.run(split=Split.TUNE)
+
+    tuning = dataset.load("out", "tuning.json")
+    total = len(tuning["trials"])
+    assert (tuning["warnings"], tuning["untuned_event_kinds"]) == ([], [])
+    messages = capsys.readouterr().err
+    assert "開始調參" in messages
+    assert f"調參 {total}/{total}" in messages
 
 
 def test_metric_files_are_identical_across_separate_runs(dataset: FakeDataset) -> None:

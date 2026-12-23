@@ -12,7 +12,7 @@
 | --- | --- | --- |
 | A | 約 50 MB 的 H.264 固定幀率 MP4，120 秒以內 | 自備 |
 | B | `frame_number_25.mp4`、`frame_number_30.mp4`、`frame_number_29_97.mp4` | 步驟 1 |
-| C | 含刪幀或凍結的短片，10 秒左右 | `datasets/generated` 內 `delete_15` 或 `freeze_30` 版本，產生方式見 README |
+| C | 含刪幀或凍結的短片，10 秒左右 | `datasets/generated` 內 `deletion_15` 或 `freeze_30` 版本，產生方式見 README |
 | D | 250 MB 的檔案 | PowerShell：`fsutil file createnew datasets\huge.mp4 262144000` |
 | E | 無法播放的檔案 | 把任一文字檔改名為 `broken.mp4` |
 

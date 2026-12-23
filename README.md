@@ -13,7 +13,7 @@ FrameGuard 是在本機執行的網頁工具，協助檢視者在固定鏡頭影
 - 最低以 CPU 執行；有 NVIDIA CUDA 時 RAFT 自動使用 GPU。Apple Silicon 第一版使用 CPU。
 - 瀏覽器：桌面版 Chrome、Edge（驗收對象）
 - 開發另需 Node.js LTS（Biome 與契約測試），使用者執行不需要
-- 硬體需求：待確認（P02 實測後填入）
+- 硬體需求：待確認（P09 依實測數據填入）
 
 ## 安裝與設定
 

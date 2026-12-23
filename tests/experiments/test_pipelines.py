@@ -8,6 +8,7 @@ from tests.experiments.scenes import DIFF, FARNEBACK, RAFT_SMALL, SSIM_LOSS, Sce
 DELETION_PIPELINES = [
     pipeline for pipeline in Pipeline if pipeline.event_kind == EventKind.DELETION
 ]
+FREEZE_BASELINES = {Pipeline.FREEZE_DIFF, Pipeline.FREEZE_SSIM}
 SPIKE_FRAME = 60
 
 
@@ -37,6 +38,48 @@ def test_each_pipeline_uses_only_its_own_features(
     assert pipelines_with_events(Scene().jump(SPIKE_FRAME, *features)) == expected
 
 
+def freeze_with_change(**levels: float) -> Scene:
+    scene = Scene().freeze(50, 80)
+    for frame in range(51, 80):
+        scene.spike(frame, **levels)
+    return scene
+
+
+@pytest.mark.parametrize(
+    ("changing", "expected"),
+    [
+        ({SSIM_LOSS: 0.05}, {Pipeline.FREEZE_DIFF}),
+        ({DIFF: 3.0}, {Pipeline.FREEZE_SSIM}),
+        ({}, {Pipeline.FREEZE_DIFF, Pipeline.FREEZE_SSIM, Pipeline.FREEZE}),
+    ],
+)
+def test_each_freeze_pipeline_uses_only_its_own_low_change_condition(
+    changing: dict[str, float], expected: set[Pipeline]
+) -> None:
+    spans = detect(freeze_with_change(**changing).measured(), FIXED_SETTINGS).spans
+
+    found = {pipeline: spans[pipeline] for pipeline in FREEZE_BASELINES | {Pipeline.FREEZE}}
+    assert found == {pipeline: ((50, 80),) if pipeline in expected else () for pipeline in found}
+
+
+def test_freeze_baselines_include_compression_residue_like_the_main_rule() -> None:
+    scene = Scene().freeze(50, 80).spike(51, diff=0.5, ssim_loss=0.005)
+
+    spans = detect(scene.measured(), FIXED_SETTINGS).spans
+
+    assert {spans[pipeline] for pipeline in FREEZE_BASELINES | {Pipeline.FREEZE}} == {((50, 80),)}
+
+
+@pytest.mark.parametrize("constant", [DIFF, SSIM_LOSS])
+def test_freeze_baselines_require_activity_in_both_features(constant: str) -> None:
+    scene = Scene().freeze(50, 80)
+    scene.values[constant][:] = 0.0
+
+    spans = detect(scene.measured(), FIXED_SETTINGS).spans
+
+    assert all(spans[pipeline] == () for pipeline in FREEZE_BASELINES)
+
+
 def test_main_rules_agree_with_the_shared_detection_core() -> None:
     scene = Scene().jump(40).freeze(70, 90).jump(105, SSIM_LOSS, RAFT_SMALL)
     video = scene.measured()
@@ -57,7 +100,7 @@ def test_main_rules_agree_with_the_shared_detection_core() -> None:
 def test_every_deletion_pipeline_ignores_freeze_boundaries() -> None:
     scene = Scene().freeze(50, 80).jump(50).jump(80)
 
-    assert pipelines_with_events(scene) == {Pipeline.FREEZE}
+    assert pipelines_with_events(scene) == {Pipeline.FREEZE} | FREEZE_BASELINES
 
 
 def test_neighboring_spikes_merge_into_the_strongest_frame() -> None:
@@ -109,6 +152,28 @@ def test_tuning_adjusts_freeze_thresholds() -> None:
     assert detect(video.measured, tuned).spans[Pipeline.FREEZE] == ((50, 80),)
 
 
+@pytest.mark.parametrize(
+    ("changing", "tuned_pipeline"),
+    [
+        ({DIFF: DEFAULT_CONFIG.freeze_max_diff * 1.2}, Pipeline.FREEZE_DIFF),
+        ({SSIM_LOSS: (1 - DEFAULT_CONFIG.freeze_min_ssim) * 1.2}, Pipeline.FREEZE_SSIM),
+    ],
+)
+def test_tuning_adjusts_each_freeze_baseline_separately(
+    changing: dict[str, float], tuned_pipeline: Pipeline
+) -> None:
+    video = LabeledVideo(freeze_with_change(**changing).measured(), {EventKind.FREEZE: [(50, 80)]})
+
+    tuned = tune([video], FIXED_SETTINGS).settings
+
+    initial = FIXED_SETTINGS.freeze_baseline_limits
+    changed = {
+        name for name, limit in tuned.freeze_baseline_limits.items() if limit != initial[name]
+    }
+    assert changed == {tuned_pipeline}
+    assert detect(video.measured, tuned).spans[tuned_pipeline] == ((50, 80),)
+
+
 def test_tuning_keeps_initial_values_when_candidates_tie() -> None:
     videos = [
         deletion_at(SPIKE_FRAME, Scene().jump(SPIKE_FRAME)),
@@ -125,9 +190,19 @@ def test_tuning_records_every_trial_with_its_counts() -> None:
     assert all({"tp", "fp", "fn", "f1", "thresholds"} <= trial.keys() for trial in result.trials)
 
 
+def test_tuning_reports_progress_up_to_the_real_number_of_trials() -> None:
+    reported: list[tuple[int, int]] = []
+
+    result = tune([], FIXED_SETTINGS, lambda completed, total: reported.append((completed, total)))
+
+    total = len(result.trials)
+    assert reported == [(completed, total) for completed in range(1, total + 1)]
+
+
 def test_fixed_settings_share_the_product_configuration() -> None:
     assert FIXED_SETTINGS.detection == DEFAULT_CONFIG
     assert set(FIXED_SETTINGS.baseline_min_deltas) == set(DELETION_PIPELINES) - {
         Pipeline.FARNEBACK_SSIM,
         Pipeline.RAFT_SMALL_SSIM,
     }
+    assert set(FIXED_SETTINGS.freeze_baseline_limits) == FREEZE_BASELINES

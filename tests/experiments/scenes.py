@@ -18,6 +18,8 @@ JUMP = {DIFF: 12.0, SSIM_LOSS: 0.3, FARNEBACK: 6.0, RAFT_SMALL: 6.0}
 @dataclass
 class Scene:
     frame_count: int = 120
+    size: tuple[int, int] = (64, 48)
+    device: str = "cpu"
     values: dict[str, np.ndarray] = field(init=False)
 
     def __post_init__(self) -> None:
@@ -68,7 +70,7 @@ class Scene:
         )
         methods = {
             method: MethodResult(
-                device="cpu",
+                device=self.device,
                 motion=motion,
                 thresholds={},
                 deletion_events=detection.methods[method].deletion_events,
@@ -88,4 +90,4 @@ class Scene:
         )
 
     def _video_info(self) -> VideoInfo:
-        return VideoInfo(64, 48, FPS, self.frame_count, self.duration_s, tuple(self.pts_s))
+        return VideoInfo(*self.size, FPS, self.frame_count, self.duration_s, tuple(self.pts_s))

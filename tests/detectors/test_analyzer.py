@@ -61,6 +61,7 @@ def flows(monkeypatch: pytest.MonkeyPatch) -> FakeFlows:
     fake = FakeFlows()
     monkeypatch.setattr(analyzer, "compute_farneback", fake.farneback)
     monkeypatch.setattr(analyzer, "RaftRunner", fake.create_runner)
+    monkeypatch.setattr(analyzer, "choose_device", lambda: fake.device)
     return fake
 
 
@@ -278,6 +279,20 @@ def test_switching_to_cpu_recomputes_every_raft_pair(
     assert raft.motion == [1.0] * PAIR_COUNT
     assert flows.calls.count("farneback") == PAIR_COUNT
     assert any("CPU" in warning and "重新計算" in warning for warning in result.warnings)
+
+
+def test_card_that_cannot_load_the_model_is_reported_once(
+    flows: FakeFlows, moving_video: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(analyzer, "choose_device", lambda: SimpleNamespace(type="cuda"))
+
+    result = analyze(moving_video)
+
+    assert result.methods["raft_small"].device == "cpu"
+    assert flows.calls.count("raft") == PAIR_COUNT
+    assert [warning for warning in result.warnings if "CPU" in warning] == [
+        "顯示卡無法載入 RAFT 模型，已改用 CPU 運算。"
+    ]
 
 
 def test_progress_never_goes_back_while_raft_is_recomputed(

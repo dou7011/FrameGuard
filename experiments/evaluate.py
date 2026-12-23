@@ -1,7 +1,6 @@
 import argparse
 import csv
 import json
-import platform
 import sys
 import time
 from collections.abc import Callable, Mapping, Sequence
@@ -14,15 +13,16 @@ from detectors.console import print_file_error, use_utf8_output
 from detectors.errors import VideoError
 from detectors.events import EventKind, Method, Status
 from detectors.flow import ModelNotReadyError
+from detectors.video import analysis_size
+from experiments.environment import Hardware, source_revision
 from experiments.generate_test import ANNOTATIONS_FILE
-from experiments.measurement import MeasuredVideo, MeasurementCache
+from experiments.measurement import MeasuredVideo, MeasurementCache, package_versions
 from experiments.pipelines import (
     FIXED_SETTINGS,
     Detection,
     LabeledVideo,
     Pipeline,
     Settings,
-    TuningResult,
     detect,
     tune,
 )
@@ -34,6 +34,7 @@ SCHEMA_VERSION = 2
 NORMAL_VARIANT = "normal"
 ALL_VARIANTS = "all"
 CACHE_FOLDER = "measurements"
+EVENT_NAMES = {EventKind.DELETION: "刪幀", EventKind.FREEZE: "凍結"}
 METRIC_COLUMNS = (
     "pipeline",
     "event_kind",
@@ -147,8 +148,9 @@ def _measure_all(
     for number, version in enumerate(versions, start=1):
         print(f"[{number}/{len(versions)}] {version.file}", file=sys.stderr, end="", flush=True)
         try:
-            measured.append((version, cache.measure(dataset_path / version.file)))
-            outcome = "完成"
+            video = cache.measure(dataset_path / version.file)
+            measured.append((version, video))
+            outcome = "完成（顯示卡失敗，已改用 CPU）" if video.is_cpu_fallback else "完成"
         except ModelNotReadyError:
             print(file=sys.stderr)
             raise
@@ -171,6 +173,10 @@ def _score(version: Version, measured: MeasuredVideo, settings: Settings) -> Sco
         for pipeline in Pipeline
     }
     return ScoredVideo(version, measured, detection, outcomes)
+
+
+def _format_size(width: int, height: int) -> str:
+    return f"{width}x{height}"
 
 
 def _ratio(count: int, total: int) -> float | str:
@@ -200,6 +206,9 @@ def _settings_document(settings: Settings) -> dict[str, object]:
         "detection": asdict(settings.detection),
         "baseline_min_deltas": {
             str(pipeline): delta for pipeline, delta in settings.baseline_min_deltas.items()
+        },
+        "freeze_baseline_limits": {
+            str(pipeline): limit for pipeline, limit in settings.freeze_baseline_limits.items()
         },
     }
 
@@ -231,37 +240,62 @@ def _build_metrics(
     }
 
 
-def _build_timing(videos: Sequence[ScoredVideo]) -> dict[str, object]:
-    def per_second(count: int, elapsed_s: float) -> float | None:
-        return count / elapsed_s if elapsed_s > 0 else None
+def _per_second(count: int, elapsed_s: float) -> float | None:
+    return count / elapsed_s if elapsed_s > 0 else None
 
-    pair_count = sum(video.measured.frame_count - 1 for video in videos)
+
+def _summarize_speed(videos: Sequence[MeasuredVideo]) -> dict[str, object]:
+    pair_count = sum(video.frame_count - 1 for video in videos)
     flows = {}
     for method in Method:
-        elapsed_s = sum(video.measured.flow_elapsed_s[method] for video in videos)
+        elapsed_s = sum(video.flow_elapsed_s[method] for video in videos)
         flows[str(method)] = {
             "elapsed_s": elapsed_s,
-            "pairs_per_second": per_second(pair_count, elapsed_s),
+            "pairs_per_second": _per_second(pair_count, elapsed_s),
         }
-    total_analysis_s = sum(video.measured.total_analysis_s for video in videos)
+    total_analysis_s = sum(video.total_analysis_s for video in videos)
     return {
-        "hardware": {
-            "processor": platform.processor() or platform.machine(),
-            "system": platform.platform(),
-        },
+        "video_count": len(videos),
         "total_analysis_s": total_analysis_s,
-        "analysis_fps": per_second(
-            sum(video.measured.frame_count for video in videos), total_analysis_s
-        ),
+        "analysis_fps": _per_second(sum(video.frame_count for video in videos), total_analysis_s),
         "flows": flows,
+    }
+
+
+def _group_by_hardware(videos: Sequence[ScoredVideo]) -> list[dict[str, object]]:
+    groups: dict[tuple[Hardware, str], list[MeasuredVideo]] = {}
+    for video in videos:
+        key = (video.measured.hardware, video.measured.device)
+        groups.setdefault(key, []).append(video.measured)
+    return [
+        {
+            "hardware": asdict(hardware),
+            "device": device,
+            "is_cpu_fallback": measured[0].is_cpu_fallback,
+            **_summarize_speed(measured),
+        }
+        for (hardware, device), measured in groups.items()
+    ]
+
+
+def _build_timing(videos: Sequence[ScoredVideo]) -> dict[str, object]:
+    return {
+        "source_revision": source_revision(),
+        "packages": package_versions(),
+        "groups": _group_by_hardware(videos),
         "videos": [
             {
                 "file": video.version.file,
-                "analysis_size": f"{video.measured.width}x{video.measured.height}",
+                "source_size": _format_size(video.measured.width, video.measured.height),
+                "analysis_size": _format_size(
+                    *analysis_size(video.measured.width, video.measured.height)
+                ),
                 "frame_count": video.measured.frame_count,
+                "gpu": video.measured.hardware.gpu,
                 "device": video.measured.device,
+                "is_cpu_fallback": video.measured.is_cpu_fallback,
                 "total_analysis_s": video.measured.total_analysis_s,
-                "analysis_fps": per_second(
+                "analysis_fps": _per_second(
                     video.measured.frame_count, video.measured.total_analysis_s
                 ),
                 "flow_elapsed_s": {
@@ -298,7 +332,7 @@ def _case_rows(videos: Sequence[ScoredVideo]) -> list[dict[str, object]]:
             "variant": video.version.variant,
             "outcome": outcome,
             "start_frame": start,
-            "end_frame_exclusive": end if pipeline == Pipeline.FREEZE else "",
+            "end_frame_exclusive": end if pipeline.event_kind == EventKind.FREEZE else "",
         }
         for pipeline in Pipeline
         for video in videos
@@ -322,8 +356,53 @@ def _write_csv(path: Path, columns: Sequence[str], rows: Sequence[Mapping[str, o
         writer.writerows(rows)
 
 
-def _tuning_document(result: TuningResult) -> dict[str, object]:
-    return {"selected": _settings_document(result.settings), "trials": list(result.trials)}
+def _find_untuned_kinds(videos: Sequence[LabeledVideo]) -> list[EventKind]:
+    return [kind for kind in EVENT_NAMES if not any(video.events[kind] for video in videos)]
+
+
+def _tuning_warnings(
+    videos: Sequence[LabeledVideo], failures: Sequence[Failure], untuned: Sequence[EventKind]
+) -> list[str]:
+    if not videos:
+        return ["調參組沒有成功分析的影片，沒有選出任何門檻。"]
+    messages = [
+        f"調參組沒有成功分析的{EVENT_NAMES[kind]}影片，{EVENT_NAMES[kind]}門檻維持初始值，不是調參結果。"
+        for kind in untuned
+    ]
+    if failures:
+        messages.append(f"調參組有 {len(failures)} 部影片分析失敗，未列入門檻選擇。")
+    return messages
+
+
+def _print_tuning_progress(completed: int, total: int) -> None:
+    end = "\n" if completed == total else ""
+    print(f"\r調參 {completed}/{total}", end=end, file=sys.stderr, flush=True)
+
+
+def _tune_and_report(
+    videos: Sequence[LabeledVideo],
+    failures: Sequence[Failure],
+    settings: Settings,
+    report_path: Path,
+) -> Settings:
+    result = None
+    if videos:
+        print("開始調參，影片多時需要幾分鐘。", file=sys.stderr, flush=True)
+        result = tune(videos, settings, _print_tuning_progress)
+    untuned = _find_untuned_kinds(videos)
+    messages = _tuning_warnings(videos, failures, untuned)
+    document = {
+        "selected": _settings_document(result.settings) if result else None,
+        "analyzed_count": len(videos),
+        "failed_count": len(failures),
+        "untuned_event_kinds": [str(kind) for kind in untuned],
+        "warnings": messages,
+        "trials": list(result.trials) if result else [],
+    }
+    _write_json(report_path, document)
+    for message in messages:
+        print(f"注意：{message}", file=sys.stderr)
+    return result.settings if result else settings
 
 
 def evaluate_dataset(
@@ -339,15 +418,19 @@ def evaluate_dataset(
     measured, failures = _measure_all(dataset_path, versions, cache)
     if split == Split.TUNE:
         labeled = [LabeledVideo(video, version.events) for version, video in measured]
-        tuning = tune(labeled, settings)
-        settings = tuning.settings
-        _write_json(output_path / "tuning.json", _tuning_document(tuning))
+        settings = _tune_and_report(labeled, failures, settings, output_path / "tuning.json")
     videos = [_score(version, video, settings) for version, video in measured]
     metrics = _build_metrics(seed, split, settings, videos, failures)
     _write_json(output_path / "metrics.json", metrics)
     _write_csv(output_path / "metrics.csv", METRIC_COLUMNS, _metric_rows(metrics))
     _write_csv(output_path / "cases.csv", CASE_COLUMNS, _case_rows(videos))
-    _write_json(output_path / "timing.json", _build_timing(videos))
+    timing = _build_timing(videos)
+    _write_json(output_path / "timing.json", timing)
+    if len(timing["groups"]) > 1:
+        print(
+            f"注意：耗時來自 {len(timing['groups'])} 組不同的硬體或裝置，已分開統計。",
+            file=sys.stderr,
+        )
     return metrics
 
 

@@ -5,6 +5,7 @@ import pytest
 from detectors.analyzer import AnalysisResult
 from detectors.errors import ErrorCode, VideoError
 from experiments import measurement
+from experiments.environment import Hardware
 from experiments.measurement import MeasuredVideo, MeasurementCache
 from tests.experiments.scenes import Scene
 
@@ -56,6 +57,31 @@ def test_changed_measurement_code_invalidates_the_cache(
     MeasurementCache(tmp_path / "cache", analyze).measure(video)
 
     assert analyze.calls == 2
+
+
+def test_cached_video_keeps_the_hardware_that_measured_it(
+    tmp_path: Path, video: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    first_card, second_card = (Hardware("cpu", gpu, "system") for gpu in ("first", "second"))
+    monkeypatch.setattr(measurement, "current_hardware", lambda: first_card)
+    MeasurementCache(tmp_path / "cache", CountingAnalyzer()).measure(video)
+    monkeypatch.setattr(measurement, "current_hardware", lambda: second_card)
+
+    measured = MeasurementCache(tmp_path / "cache", CountingAnalyzer()).measure(video)
+
+    assert measured.hardware == first_card
+
+
+@pytest.mark.parametrize(
+    ("gpu", "device", "is_fallback"),
+    [("card", "cpu", True), ("card", "cuda", False), (None, "cpu", False)],
+)
+def test_cpu_result_on_a_machine_with_a_card_is_a_fallback(
+    gpu: str | None, device: str, is_fallback: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(measurement, "current_hardware", lambda: Hardware("cpu", gpu, "system"))
+
+    assert Scene(device=device).measured().is_cpu_fallback == is_fallback
 
 
 def test_interrupted_cache_file_is_measured_again(tmp_path: Path, video: Path) -> None:

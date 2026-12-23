@@ -9,6 +9,7 @@ from pathlib import Path
 import detectors
 from detectors.analyzer import AnalysisResult
 from detectors.events import FeatureSeries, Method
+from experiments.environment import Hardware, current_hardware
 
 MEASUREMENT_PACKAGES = ("av", "numpy", "opencv-python-headless", "torch", "torchvision")
 MEASUREMENT_MODULES = ("analyzer.py", "features.py", "flow.py", "limits.py", "mp4.py", "video.py")
@@ -27,6 +28,11 @@ class MeasuredVideo:
     flow_elapsed_s: Mapping[Method, float]
     total_analysis_s: float
     device: str
+    hardware: Hardware
+
+    @property
+    def is_cpu_fallback(self) -> bool:
+        return self.hardware.gpu is not None and self.device == "cpu"
 
     @property
     def features(self) -> FeatureSeries:
@@ -46,6 +52,7 @@ class MeasuredVideo:
             flow_elapsed_s={method: item.flow_elapsed_s for method, item in result.methods.items()},
             total_analysis_s=result.timing.total_analysis_s,
             device=result.methods[Method.RAFT_SMALL].device,
+            hardware=current_hardware(),
         )
 
     @classmethod
@@ -54,7 +61,12 @@ class MeasuredVideo:
             name: {Method(method): value for method, value in document[name].items()}
             for name in ("motions", "flow_elapsed_s")
         }
-        return cls(**{**document, **by_method})
+        hardware = Hardware(**document["hardware"])
+        return cls(**{**document, **by_method, "hardware": hardware})
+
+
+def package_versions() -> dict[str, str]:
+    return {package: version(package) for package in MEASUREMENT_PACKAGES}
 
 
 @cache
@@ -63,8 +75,8 @@ def measurement_version() -> str:
     folder = Path(detectors.__file__).parent
     for name in MEASUREMENT_MODULES:
         digest.update((folder / name).read_bytes())
-    for package in MEASUREMENT_PACKAGES:
-        digest.update(f"{package}={version(package)}".encode())
+    for package, installed in package_versions().items():
+        digest.update(f"{package}={installed}".encode())
     return digest.hexdigest()
 
 

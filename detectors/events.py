@@ -1,3 +1,4 @@
+import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
@@ -47,6 +48,23 @@ class FeatureSeries:
     diff: Sequence[float]
     ssim: Sequence[float]
     motions: Mapping[Method, Sequence[float]]
+
+
+@dataclass(frozen=True)
+class LowChangeLimits:
+    max_diff: float = math.inf
+    min_ssim: float = -math.inf
+    residue_max_diff: float = math.inf
+    residue_min_ssim: float = -math.inf
+
+    @classmethod
+    def from_config(cls, config: DetectionConfig) -> "LowChangeLimits":
+        return cls(
+            max_diff=config.freeze_max_diff,
+            min_ssim=config.freeze_min_ssim,
+            residue_max_diff=config.freeze_residue_max_diff,
+            residue_min_ssim=config.freeze_residue_min_ssim,
+        )
 
 
 @dataclass(frozen=True)
@@ -198,17 +216,16 @@ class _ChangeMap:
     diff: np.ndarray
     ssim: np.ndarray
     config: DetectionConfig
+    limits: LowChangeLimits
 
     @property
     def is_low(self) -> np.ndarray:
-        return (self.diff <= self.config.freeze_max_diff) & (
-            self.ssim >= self.config.freeze_min_ssim
-        )
+        return (self.diff <= self.limits.max_diff) & (self.ssim >= self.limits.min_ssim)
 
     @property
     def is_within_residue(self) -> np.ndarray:
-        return (self.diff <= self.config.freeze_residue_max_diff) & (
-            self.ssim >= self.config.freeze_residue_min_ssim
+        return (self.diff <= self.limits.residue_max_diff) & (
+            self.ssim >= self.limits.residue_min_ssim
         )
 
     @property
@@ -273,14 +290,14 @@ def _still_reason(
 def _still_evidence(
     changes: _ChangeMap, low_pairs: range, frame_count: int
 ) -> tuple[Evidence, ...]:
-    config = changes.config
+    limits = changes.limits
     low = slice(low_pairs.start, low_pairs.stop)
     max_diff, min_ssim = float(changes.diff[low].max()), float(changes.ssim[low].min())
-    min_frames = config.freeze_min_low_change_pairs + 1
+    min_frames = changes.config.freeze_min_low_change_pairs + 1
     return (
         Evidence(Feature.SIMILAR_FRAME_COUNT, frame_count, min_frames, Operator.AT_LEAST, hit=True),
-        Evidence(Feature.MAX_DIFF, max_diff, config.freeze_max_diff, Operator.AT_MOST, hit=True),
-        Evidence(Feature.MIN_SSIM, min_ssim, config.freeze_min_ssim, Operator.AT_LEAST, hit=True),
+        Evidence(Feature.MAX_DIFF, max_diff, limits.max_diff, Operator.AT_MOST, hit=True),
+        Evidence(Feature.MIN_SSIM, min_ssim, limits.min_ssim, Operator.AT_LEAST, hit=True),
     )
 
 
@@ -376,6 +393,20 @@ def find_spike_frames(
     return tuple(pair + 1 for pair in strongest)
 
 
+def find_freezes(
+    features: FeatureSeries,
+    pts_s: Sequence[float],
+    duration_s: float,
+    config: DetectionConfig,
+    limits: LowChangeLimits,
+) -> tuple[IntervalEvent, ...]:
+    diff = np.array(features.diff, dtype=float)
+    ssim = np.array(features.ssim, dtype=float)
+    changes = _ChangeMap(diff, ssim, config, limits)
+    intervals = _find_still_intervals(changes, _Timeline(pts_s, duration_s))
+    return tuple(item for item in intervals if item.kind == EventKind.FREEZE)
+
+
 def detect_events(
     features: FeatureSeries, pts_s: Sequence[float], duration_s: float, config: DetectionConfig
 ) -> DetectionResult:
@@ -393,7 +424,7 @@ def detect_events(
         for method, motion in features.motions.items()
     }
 
-    changes = _ChangeMap(diff, ssim, config)
+    changes = _ChangeMap(diff, ssim, config, LowChangeLimits.from_config(config))
     still_intervals = _find_still_intervals(changes, timeline)
     freezes = [item for item in still_intervals if item.kind == EventKind.FREEZE]
     undetermined = [item for item in still_intervals if item.kind == EventKind.UNDETERMINED]

@@ -180,7 +180,11 @@ class _Analysis:
         self._report(Stage.PREPARING_MODEL)
         with self.measured.model_load.measure():
             runner = RaftRunner()
-        self.device = runner.device.type
+        if runner.device.type != self.device:
+            self.device = runner.device.type
+            self.measured.warnings.append(
+                f"顯示卡無法載入 RAFT 模型，已改用 {self.device.upper()} 運算。"
+            )
 
         self._report(Stage.ANALYSIS)
         self._measure_pairs(runner)

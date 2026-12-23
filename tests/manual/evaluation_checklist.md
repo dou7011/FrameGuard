@@ -2,7 +2,7 @@
 
 對應 P08-T02、P08-T03、P08-AC03。目的是用實際影片選出偵測門檻，再產生比較報表。照順序做，做完一項勾一項。
 
-建議全程使用同一台有 NVIDIA 顯示卡的 Windows 電腦。MacBook 只能用 CPU 跑，會慢很多；中途換電腦，已算好的特徵也無法沿用。
+全程使用同一台 Windows 電腦（預定為 RTX 5060 Ti 16 GB）。MacBook 只能用 CPU 跑，會慢很多。中途換電腦時，套件版本不同會全部重算；版本相同則沿用特徵，但報表會把兩台的耗時分開統計。
 
 ## 1. 先決定三件事
 
@@ -41,7 +41,7 @@ cd FrameGuard
 - [ ] 確認版本正確，下面的指令應顯示 `True`：
 
 ```powershell
-Test-Path experiments\scoring.py
+Test-Path experiments\environment.py
 ```
 
 - [ ] 安裝套件、CUDA 版 PyTorch 與 RAFT 權重：
@@ -60,6 +60,21 @@ py -3.11 -m venv .venv
 ```
 
 顯示「否」時先停下，不要直接開始跑，否則會改用 CPU。
+
+RTX 50 系列必須使用上面的 `cu128` 版，較舊的 CUDA 版不支援。
+
+- [ ] 先用一部 10 秒左右的短片試跑：
+
+```powershell
+.venv\Scripts\python -m detectors.analyzer 短片.mp4 | Select-String '"device": "cuda"' -Quiet
+```
+
+- [ ] 最後顯示 `True`，而且畫面沒有出現「已改用 CPU」。
+- [ ] 執行一次真實模型測試，應顯示 `1 passed`：
+
+```powershell
+.venv\Scripts\python -m pytest tests/experiments/test_evaluate.py -k real_analysis
+```
 
 ## 4. 產生資料集
 
@@ -83,6 +98,8 @@ py -3.11 -m venv .venv
 
 - [ ] 前幾部跑完後，用「累計秒數 ÷ 已完成部數 × 總部數」推算總時間。
 - [ ] 可以中斷；用同一條指令重跑會接續，不會從頭開始。
+- [ ] 影片都分析完後會顯示「開始調參」與進度，影片多時需要幾分鐘，不要關閉。
+- [ ] 出現「注意：」開頭的訊息時，把內容一起告訴 AI，先不要跑測試組。
 - [ ] 跑完後告訴 AI「調參跑完了」，由 AI 依 `experiments\output\tune\tuning.json` 把門檻寫入設定並記錄理由。
 
 **門檻寫入設定前，不要跑測試組，也不要依測試結果回頭改門檻**，否則測試結果就不客觀。
@@ -105,9 +122,9 @@ py -3.11 -m venv .venv
 
 | 檔案 | 看什麼 | 結果 |
 | --- | --- | --- |
-| `metrics.csv` | 四個單特徵基準、兩組主規則與凍結都有各自的 TP、FP、FN、Precision、Recall、F1 | |
+| `metrics.csv` | 四個刪幀單特徵基準、兩組主規則，以及凍結的三組（`freeze_diff`、`freeze_ssim`、`freeze`）都有各自的 TP、FP、FN、Precision、Recall、F1 | |
 | `cases.csv` | 挑幾筆誤報與漏判，打開影片對照影格，確認紀錄屬實 | |
-| `timing.json` | 有兩種光流的耗時、處理 FPS、硬體與解析度，`device` 為 `cuda` | |
+| `timing.json` | `groups` 只有一組，`gpu` 是你的顯示卡型號，`device` 為 `cuda`，`is_cpu_fallback` 為 `false`；有兩種光流的耗時與處理 FPS；`analysis_size` 是實際分析的小尺寸 | |
 | `metrics.json` | `failures` 是空的，或每一筆都有合理原因；`settings` 與調參選定的門檻一致 | |
 
 準確率不高不等於不通過。驗收的是報表完整、數字可信、門檻只來自調參組。

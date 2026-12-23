@@ -79,6 +79,88 @@ def test_compute_horizontal_shift_for_farneback_and_raft_fallback() -> None:
     assert 2.5 <= raft_motion <= 3.5
 
 
+class FakeRaftModel:
+    def __init__(self, load_error: RuntimeError | None = None) -> None:
+        self.load_error = load_error
+        self.device = "cpu"
+
+    def load_state_dict(self, state_dict: dict[str, torch.Tensor]) -> None:
+        pass
+
+    def eval(self) -> "FakeRaftModel":
+        return self
+
+    def to(self, device: str | torch.device) -> "FakeRaftModel":
+        self.device = torch.device(device).type
+        if self.load_error and self.device == "cuda":
+            raise self.load_error
+        return self
+
+
+def use_fake_cuda(monkeypatch: pytest.MonkeyPatch, load_error: RuntimeError | None = None) -> None:
+    monkeypatch.setattr(flow, "_create_raft_model", lambda: FakeRaftModel(load_error))
+    monkeypatch.setattr(flow, "_load_raft_state_dict", lambda: {})
+    monkeypatch.setattr(flow.torch.cuda, "is_available", lambda: True)
+    monkeypatch.setattr(flow.torch.cuda, "empty_cache", lambda: None)
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        torch.cuda.OutOfMemoryError("CUDA out of memory"),
+        RuntimeError("no kernel image is available"),
+    ],
+    ids=["out_of_memory", "unsupported_card"],
+)
+def test_raft_falls_back_to_cpu_when_the_card_cannot_load_the_model(
+    error: RuntimeError, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    use_fake_cuda(monkeypatch, load_error=error)
+
+    with pytest.warns(RuntimeWarning, match="改用 CPU"):
+        runner = flow.RaftRunner()
+
+    assert runner.device.type == "cpu"
+    assert runner.model.device == "cpu"
+
+
+def test_raft_load_failure_on_cpu_is_not_hidden(monkeypatch: pytest.MonkeyPatch) -> None:
+    class BrokenModel(FakeRaftModel):
+        def to(self, device: str | torch.device) -> "FakeRaftModel":
+            raise RuntimeError("CPU載入失敗")
+
+    monkeypatch.setattr(flow, "_create_raft_model", BrokenModel)
+    monkeypatch.setattr(flow, "_load_raft_state_dict", lambda: {})
+
+    with pytest.raises(RuntimeError, match="CPU載入失敗"):
+        flow.RaftRunner(device="cpu")
+
+
+def test_raft_falls_back_to_cpu_for_cudnn_errors_even_if_memory_cannot_be_released(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    use_fake_cuda(monkeypatch)
+    runner = flow.RaftRunner()
+
+    def fake_compute(
+        model: FakeRaftModel, previous: np.ndarray, current: np.ndarray, device: torch.device
+    ) -> float:
+        if device.type == "cuda":
+            raise RuntimeError("cuDNN error: CUDNN_STATUS_EXECUTION_FAILED")
+        return 3.0
+
+    def fail_to_release() -> None:
+        raise RuntimeError("CUDA error: unknown error")
+
+    monkeypatch.setattr(runner, "_compute_with_model", fake_compute)
+    monkeypatch.setattr(flow.torch.cuda, "empty_cache", fail_to_release)
+    image = np.zeros((129, 129), dtype=np.uint8)
+
+    with pytest.warns(RuntimeWarning, match="改用 CPU"):
+        assert runner.compute(image, image) == 3.0
+    assert runner.device.type == "cpu"
+
+
 def test_raft_cuda_fallback_reloads_cpu_and_warns(monkeypatch: pytest.MonkeyPatch) -> None:
     class FakeCudaModel:
         def load_state_dict(self, state_dict: dict[str, torch.Tensor]) -> None:
