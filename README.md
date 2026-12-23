@@ -94,6 +94,16 @@ node --test tests/js/
 python3 docs/ai/quality.py
 ```
 
+檢查依賴的已知漏洞（需連網；PyTorch 不在 `requirements.txt`，要另外檢查）：
+
+```sh
+pip-audit -r requirements.txt
+pip-audit -r requirements-torch.txt
+pip-audit -r requirements-dev.txt
+```
+
+`requirements-torch.txt` 只供檢查，安裝 PyTorch 請用前面的指令。已知且不影響本專案的項目見 [SPEC.md 的 N08](docs/ai/SPEC.md)。
+
 網頁操作依[前端人工驗收清單](tests/manual/frontend_checklist.md)在桌面版 Chrome 與 Edge 驗收。
 
 批次評估先跑調參組選門檻，確定寫入設定後才跑測試組（P08 尚未以實際影片驗收）：
@@ -132,7 +142,7 @@ python -m experiments.frame_clips --output datasets/frame_clips
 
 ## 模型來源與授權
 
-RAFT Small 使用 TorchVision 官方 `Raft_Small_Weights.DEFAULT`，安裝階段由 `scripts/prepare_model.py` 準備，執行時不連網。本專案採 MIT 授權（`LICENSE`，待建立）；第三方元件與權重授權列於 `THIRD_PARTY_NOTICES`（待建立）。
+RAFT Small 使用 TorchVision 官方 `Raft_Small_Weights.DEFAULT`，安裝階段由 `scripts/prepare_model.py` 準備，執行時不連網。權重的訓練資料集僅供研究並禁止商業用途，因此本專案只用於課程研究與展示。本專案程式碼採 MIT 授權（`LICENSE`）；第三方元件與權重授權列於 `THIRD_PARTY_NOTICES`。
 
 ## 已知限制
 

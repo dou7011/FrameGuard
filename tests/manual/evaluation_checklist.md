@@ -29,12 +29,12 @@ ffmpeg -i 原始檔.mov -an -vf "fps=30,scale=1280:-2" -c:v libx264 -crf 18 -pix
 
 ## 3. 在 PC 上安裝
 
-需要 Git、Python 3.11、FFmpeg。開始前，修正後的評估器必須已提交並推送到 `feat/p08-evaluation`；否則會抓到計分錯誤的舊版。
+需要 Git、Python 3.11、FFmpeg。已有舊的專案資料夾時，先切到 `main` 並更新，否則可能是計分錯誤的舊版。
 
 - [ ] 取得程式：
 
 ```powershell
-git clone -b feat/p08-evaluation https://github.com/dou7011/FrameGuard.git
+git clone https://github.com/dou7011/FrameGuard.git
 cd FrameGuard
 ```
 

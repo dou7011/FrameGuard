@@ -1,7 +1,7 @@
 # FrameGuard 工作約定
 
 <!-- project-pilot:begin -->
-> 專案同步：W0045（P08）｜當前：P08（已阻塞）
+> 專案同步：W0047（P08）｜當前：P08（已阻塞）
 <!-- project-pilot:end -->
 
 適用於所有在此專案工作的 AI，不需安裝原始 Skill。說明及文件使用繁體中文。共用底線為 `docs/ai/RULES.md` 的 CORE、GIT、TEST 與 LOCAL-01～LOCAL-03。程式碼註解依 CORE-02：預設不新增註解（含 docstring、JSDoc、TODO），以命名、型別、具名常數與測試表達；工具或授權要求除外。產品介面、錯誤訊息與說明使用繁體中文，識別字、檔名、API 欄位使用英文。例外：PY-04 不做型別檢查、FLASK-04 本機使用 Flask 內建伺服器、WEB-03 採精簡版。每次 commit、push、merge 前分別取得使用者授權（GIT-01），commit 訊息用 `<type>(<scope>): <繁體中文說明>`。需求來源原檔「整合後 計畫書.md」不得修改。
@@ -37,7 +37,7 @@
 | `app.py`、`request_handler.py`、`jobs.py`、`job_worker.py`、`job_events.py`、`workspace.py`、`api_errors.py`、`structured_log.py` | FLASK（FLASK-04 例外）、API、LOCAL-02：只綁 127.0.0.1、同源、no-store、單一任務、所有出口清理 | 已建立（P06）：`python app.py`、`python -m pytest tests/api tests/contracts` |
 | `static/js/`、`tests/js/` | JS、CT-001：不建 npm 專案；Biome 固定版本 | 已建立（P01、P06）：`npx @biomejs/biome@<biome.json 固定版本> check static/js tests/js`、`node --test tests/js/` |
 | `templates/`、`static/` | WEB（WEB-03 精簡版）：不使用任何瀏覽器持久儲存；Chrome／Edge 人工驗收 | 已建立（P07）。`python app.py` 後依 `tests/manual/frontend_checklist.md` 人工驗收 |
-| `requirements*.txt`、`static/vendor/` | CORE-07、LOCAL-03：`==` 固定版本；交付前漏洞與授權檢查 | 尚未建立（P01／P09）。預計：`pip-audit -r requirements.txt` |
+| `requirements*.txt`、`static/vendor/` | CORE-07、LOCAL-03：`==` 固定版本；交付前漏洞與授權檢查 | 已建立（P01、P08）：`pip-audit -r requirements.txt`，另對 `requirements-torch.txt`、`requirements-dev.txt` 各執行一次 |
 
 ## 實作與驗收
 

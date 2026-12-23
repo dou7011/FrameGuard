@@ -815,3 +815,39 @@
 - 人工決定：無；使用者詢問 P09 能否先做，尚未要求調整階段順序
 - 驗收依據：P08-AC03 仍缺實際影片
 - 交接：變更全部未提交；PC 實測前須先取得授權提交並推送 `feat/p08-evaluation`；清單中的 CUDA 安裝步驟尚未在 RTX 5060 Ti 實測
+
+## W0046 P08 依 CR-004 提前處理依賴漏洞與授權
+
+- 時間與工作者：2026-12-23T09:57+08:00，Claude Code（P08 依賴稽核工作階段）
+- 開工確認：P08 沿用 W0039；使用者於 2026-12-23 看過掃描結果、順序與剩餘工作後回覆「提前做 T03」，核准 CR-004 並在新分支執行
+- 任務與狀態：P08 維持已阻塞（缺實際影片）；新增並進行 P08-T04；P09 維持待開始、未授權
+- 規格確認：V1 沿用；依 CR-004 新增 P08-T04、P08-AC04、P08-AC05，並修訂 P09-T03
+- 影響階段：P01、P06、P08、P09
+- 異動規則：無
+- 規則待辦：無
+- 管理項目：CR-004
+- 變更與原因：建立 CR-004；Flask 升級至 3.1.3；新增 `requirements-torch.txt`、`tests/test_requirements.py`；補寫 `THIRD_PARTY_NOTICES`。程式變更先於本筆紀錄數分鐘開始
+- 工作區：chore/p08-dependency-audit;head=fac1fa2;working_tree=modified
+- 驗證：完整品質關卡執行中，結果記於下一筆；`feat/p08-evaluation` 已合併至 `main`（fac1fa2），合併前沒有完整品質關卡的紀錄，由本次關卡補驗
+- 人工決定：核准提前執行，不等於階段驗收
+- 驗收依據：P08-AC04 尚未完成
+- 交接：變更全部未提交；完成關卡後記錄結論
+
+## W0047 P08 完成依賴漏洞與授權處理
+
+- 時間與工作者：2026-12-23T10:08+08:00，Claude Code（P08 依賴稽核工作階段）
+- 開工確認：P08 沿用 W0046 核准的 CR-004 範圍
+- 任務與狀態：P08-T04 完成，P08-AC04、P08-AC05 有證據；P08 維持已阻塞（P08-T02、P08-T03、P08-AC03 缺實際影片）
+- 規格確認：V1 沿用，需求正文不變
+- 影響階段：P01、P06、P08、P09
+- 異動規則：無
+- 規則待辦：無
+- 管理項目：CR-004
+- 變更與原因：Flask 升至 3.1.3；新增 `requirements-torch.txt` 供稽核，因 PyTorch 不在 `requirements.txt`，原指令會漏掉其 9 項漏洞；`THIRD_PARTY_NOTICES` 補上 RAFT 權重、25 個執行依賴與訓練資料的研究用途限制；README、AGENTS.md 更新稽核指令與過期說明；操作清單改用 `main` 安裝；處理結論寫入 SPEC N08
+- 工作區：chore/p08-dependency-audit;head=fac1fa2;working_tree=modified
+- 關卡結果：{"baseline":"chore/p08-dependency-audit;head=fac1fa2;working_tree=modified;python=3.11.9;flask=3.1.3;torch=2.7.1+cpu;av=15.1.0;ffmpeg=9.1","config":"023ae9ed69574de2e6e527d06fbfd5fe786072b2cdba6d22c61538b62cffde23","contracts":["CT-001"],"checks":[{"name":"Ruff lint","cwd":".","argv":["ruff","check","."],"exitCode":0},{"name":"Ruff format","cwd":".","argv":["ruff","format","--check","."],"exitCode":0},{"name":"Biome","cwd":".","argv":["npx","--yes","@biomejs/biome@2.3.10","check","static/js","tests/js"],"exitCode":0},{"name":"pytest","cwd":".","argv":["python","-m","pytest"],"exitCode":0},{"name":"CT-001 消費端","cwd":".","argv":["node","--test","tests/js/*.test.js"],"exitCode":0},{"name":"CT-001 提供端","cwd":".","argv":["python","-m","pytest","tests/contracts"],"exitCode":0}],"time":"2026-12-23T02:07:31.530884+00:00"}
+- 驗證：完整品質關卡六項結束碼 0：pytest 422 項（484 秒）、提供端契約 26 項，消費端、Ruff、Ruff format、Biome 通過；升級後三次 `pip-audit` 只剩已說明的 PyTorch 9 項、Pillow 1 項、pytest 1 項；關卡執行期間曾修改 README，事後重跑讀取 README 的測試通過
+- 已知限制：間接依賴未固定版本，重新安裝可能取得不同版本，交付前由 P09-T03 複查；`pip-audit` 對 PyTorch 以公開版號 2.7.1 查詢，不含 CUDA 函式庫；授權清單依套件自附資料與官方頁面整理，不是法律意見
+- 人工決定：無；未人工簽收
+- 驗收依據：P08-AC04、P08-AC05 自動驗證證據已保存；人工驗收隨 P08 一併進行
+- 交接：變更全部未提交；下一步為實際影片的調參；寫入門檻後須重跑品質關卡再送驗
