@@ -8,21 +8,21 @@
 
 | 項目 | 期限 | 你的決定 |
 | --- | --- | --- |
-| 評估影片從哪裡來（自己拍或已授權） | 12/26 | 12/23～12/24 從 Pexels 手動下載，不公開 |
+| 評估影片從哪裡來（自己拍或已授權） | 12/26 | 12/23～12/24 從 Pexels、Pixabay、Coverr、Mixkit 手動下載，不公開 |
 | 展示當天用哪台電腦（CPU、有無 NVIDIA） | 12/23 | MacBook Pro M3 Pro，沒有 NVIDIA，只用 CPU |
 | 組員名單與分工（影響 LICENSE 著作權人與簡報） | 12/22，已過期 | 名單已定；分工內容待填，姓名與學號只寫在簡報 |
 
 ## 2. 準備影片
 
-- [ ] 準備 10～15 部不同的影片，每部 15～30 秒。會自動分成 5 部選門檻、其餘測試。
+- [ ] 準備約 30 部不同的影片，每部 15～30 秒，超過的先剪短。第 4 節的指令會分成 10 部選門檻、其餘測試；不足 20 部時，選門檻的部數自動降為一半。
 - [ ] 鏡頭固定，內容盡量分散：行人、車輛、物品移動、幾乎靜止、燈光明暗切換、輕微晃動、快速移動。
-- [ ] 下面兩種場景各準備 3 部以上，用來回答凍結誤報的研究問題：
+- [ ] 下面兩種場景各準備 6 部，用來回答凍結誤報的研究問題：
   - 自然靜止：走動 → 停住幾秒 → 再走動。整段靜止的影片不算，會被列為無法判定。
   - 緩慢移動：前後有明顯活動，中間緩慢移動。
 - [ ] 選 1080p，不要選 4K。分析時都會縮到長邊 320 像素，4K 只會讓產生資料集變慢。
-- [ ] 從 Pexels 手動下載，不用程式批次抓；條款禁止自動收集與大量複製。
+- [ ] 從 Pexels、Pixabay、Coverr、Mixkit 手動下載，不用程式批次抓。Mixkit 只選標示 Free License 的影片。
 - [ ] 原檔與產生的刪幀、凍結版本都只留在本機，不放上 GitHub 或雲端；條款禁止單獨散布影片。
-- [ ] 每部記下標題、作者、網址與下載日期，簡報列出來源。
+- [ ] 每部的網站、作者與網址記在 `docs/video-sources.md`，簡報列出來源。
 - [ ] 自錄的展示影片不要放進來，見第 8 節。
 - [ ] 格式為 H.264、MP4、固定幀率，寬高都是偶數。
 
@@ -88,10 +88,10 @@ RTX 50 系列必須使用上面的 `cu128` 版，較舊的 CUDA 版不支援。
 - [ ] 把影片放進 `datasets\original`，執行：
 
 ```powershell
-.venv\Scripts\python -m experiments.generate_test --input datasets\original --output datasets\generated --seed 42
+.venv\Scripts\python -m experiments.generate_test --input datasets\original --output datasets\generated --seed 42 --tune-sources 10
 ```
 
-- [ ] 最後的摘要應為調參組 5 個來源、測試組 5～10 個來源，且「驗證失敗 0 部」。
+- [ ] 最後的摘要應為調參組 10 個來源、測試組約 20 個來源，且「驗證失敗 0 部」。顯示調參組 5 個來源，代表漏了 `--tune-sources 10`；刪掉 `datasets\generated` 後重跑。
 - [ ] 有「未採用來源」時，依顯示的原因換片或轉檔，刪掉 `datasets\generated` 後重跑。
 - [ ] 有「請人工確認」的版本時，記下檔名，交給 AI 一起檢查。
 - [ ] 打開 `datasets\generated\manifest.json`，依 `sources` 裡的 `file_name` 與 `split`（`tune` 是調參組，`test` 是測試組），確認兩組都有自然靜止與緩慢移動。分組不看影片內容，同類影片可能全部落在同一組。缺少時先補片，刪掉 `datasets\generated` 後重新產生，並記下原因；開始調參後就不能再換分組。

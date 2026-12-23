@@ -145,6 +145,10 @@ python -m experiments.frame_clips --output datasets/frame_clips
 
 RAFT Small 使用 TorchVision 官方 `Raft_Small_Weights.DEFAULT`，安裝階段由 `scripts/prepare_model.py` 準備，執行時不連網。權重的訓練資料集僅供研究並禁止商業用途，因此本專案只用於課程研究與展示。本專案程式碼採 MIT 授權（`LICENSE`）；第三方元件與權重授權列於 `THIRD_PARTY_NOTICES`。
 
+## 評估影片來源
+
+評估影片取自 [Pexels](https://www.pexels.com/)、[Pixabay](https://pixabay.com/)、[Coverr](https://coverr.co/) 與 [Mixkit](https://mixkit.co/)，只在本機使用，不隨專案提供。每部影片的作者與網址，以及尚待補齊的出處，見 [docs/video-sources.md](docs/video-sources.md)。
+
 ## 已知限制
 
 - 第一版只支援 MP4／H.264、固定幀率、長度 ≤ 120 秒、≤ 200 MiB；長邊縮到 320 像素後，短邊不足 7 像素的狹長影片會被拒絕。
