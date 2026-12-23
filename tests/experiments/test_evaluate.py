@@ -1,6 +1,7 @@
 import csv
 import hashlib
 import json
+from collections import Counter
 from dataclasses import replace
 from pathlib import Path
 
@@ -13,7 +14,7 @@ from detectors.flow import ModelNotReadyError, is_raft_cache_ready
 from experiments import evaluate, measurement
 from experiments.environment import Hardware
 from experiments.evaluate import EvaluationError, evaluate_dataset, main
-from experiments.pipelines import FIXED_SETTINGS, Pipeline, Settings
+from experiments.pipelines import FIXED_SETTINGS, Condition, Pipeline, Settings
 from experiments.splits import Split
 from tests.experiments.scenes import Scene
 from tests.video_factory import paint_textured_walker, write_video
@@ -121,8 +122,67 @@ def test_freeze_baselines_are_scored_as_freeze_events(dataset: FakeDataset, pipe
     assert (report["overall"]["tp"], report["overall"]["fp"]) == (1, 1)
     assert report["overall"]["mean_iou"] == 1
     assert report["normal_false_positive_ratio"] == 1
-    cases = [row for row in dataset.rows("cases.csv") if row["pipeline"] == pipeline]
-    assert [(row["start_frame"], row["end_frame_exclusive"]) for row in cases] == [("50", "80")]
+    cases = [
+        (row["start_frame"], row["end_frame_exclusive"])
+        for row in dataset.rows("cases.csv")
+        if (row["condition"], row["pipeline"]) == ("main", pipeline)
+    ]
+    assert cases == [("50", "80")]
+
+
+def test_unsuppressed_deletions_are_reported_apart_from_the_main_results(
+    dataset: FakeDataset,
+) -> None:
+    dataset.add("deletion_15")
+    frozen = dataset.add("freeze_15", Scene().freeze(50, 80).jump(50).jump(80))
+
+    metrics = dataset.run()
+
+    supplementary = metrics["supplementary"]["unsuppressed_boundaries"]
+    assert supplementary.keys() == {
+        name for name, report in metrics["pipelines"].items() if report["event_kind"] == "deletion"
+    }
+    for name, report in supplementary.items():
+        assert (report["overall"]["tp"], report["overall"]["fp"]) == (1, 2)
+        assert report["by_variant"]["freeze_15"]["fp"] == 2
+        assert metrics["pipelines"][name]["overall"]["fp"] == 0
+    cases = [
+        (row["file"], row["outcome"], row["start_frame"])
+        for row in dataset.rows("cases.csv")
+        if (row["condition"], row["pipeline"]) == ("unsuppressed_boundaries", "diff")
+    ]
+    assert cases == [(frozen, "false_positive", "50"), (frozen, "false_positive", "80")]
+
+
+def test_short_freezes_are_missed_only_in_the_half_second_results(dataset: FakeDataset) -> None:
+    dataset.add("freeze_15")
+    dataset.add("normal", Scene().freeze(50, 60))
+
+    metrics = dataset.run()
+
+    supplementary = metrics["supplementary"]["min_half_second"]
+    assert supplementary.keys() == {"freeze", "freeze_diff", "freeze_ssim"}
+    for name, report in supplementary.items():
+        assert (report["overall"]["tp"], report["overall"]["fp"]) == (1, 0)
+        assert report["normal_false_positive_ratio"] == 0
+        assert metrics["pipelines"][name]["overall"]["fp"] == 1
+
+
+def test_every_supplementary_condition_has_a_display_name() -> None:
+    assert evaluate.CONDITION_NAMES.keys() == set(Condition) - {Condition.MAIN}
+
+
+def test_metric_rows_name_the_condition_of_every_result(dataset: FakeDataset) -> None:
+    dataset.add("normal")
+
+    dataset.run()
+
+    rows = [row for row in dataset.rows("metrics.csv") if row["variant"] == "all"]
+    assert Counter(row["condition"] for row in rows) == {
+        "main": 9,
+        "unsuppressed_boundaries": 6,
+        "min_half_second": 3,
+    }
 
 
 def test_false_positive_in_normal_video_is_reported_as_ratio(dataset: FakeDataset) -> None:

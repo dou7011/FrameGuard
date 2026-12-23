@@ -963,3 +963,60 @@
 - 人工決定：核准修正全部審查發現；計畫書 §7.2 的兩項比較尚未決定；未人工簽收
 - 驗收依據：P08-AC09～P08-AC12 自動測試證據已保存；人工驗收隨 P08 一併進行
 - 交接：W0050～W0053 的變更全部未提交，位於 `fix/p08-optional-review-items`，含新檔 `experiments/files.py`；提交、推送與合併須分別取得授權
+
+## W0054 P08 依 CR-006 補上計畫書 §7.2 的兩項補充比較
+
+- 時間與工作者：2026-12-23T15:13+08:00，Claude Code（P08 補充比較工作階段）
+- 開工確認：P08 沿用 W0039；使用者於 2026-12-23 要求「開分支補做：未抑制凍結邊界的刪幀結果、凍結至少 0.5 秒」，核准 CR-006
+- 任務與狀態：P08-T09 完成，P08-AC13、P08-AC14 有自動測試證據；P08 維持已阻塞（P08-T02、P08-T03、P08-AC03 缺實際影片）
+- 規格確認：V1 沿用；依 CR-006 修訂 R09 的比較清單，新增 P08-T09、P08-AC13、P08-AC14
+- 影響階段：P08
+- 異動規則：無
+- 規則待辦：無
+- 管理項目：CR-006
+- 變更與原因：`experiments/pipelines.py` 新增 `Condition` 與兩種補充結果，沿用選定的門檻；`experiments/evaluate.py` 在三份報表分開列出並改格式版本為 3；補測試、更新操作清單與檢查報告；`detectors/` 沒有修改，產品判定與已存的特徵不變
+- 工作區：feat/p08-plan-comparisons;head=ad1c6a6;working_tree=modified;python=3.11.9;torch=2.7.1+cpu
+- 關卡結果：{"baseline":"feat/p08-plan-comparisons;head=ad1c6a6;working_tree=modified;python=3.11.9;torch=2.7.1+cpu","config":"023ae9ed69574de2e6e527d06fbfd5fe786072b2cdba6d22c61538b62cffde23","contracts":["CT-001"],"checks":[{"name":"Ruff lint","cwd":".","argv":["ruff","check","."],"exitCode":0},{"name":"Ruff format","cwd":".","argv":["ruff","format","--check","."],"exitCode":0},{"name":"Biome","cwd":".","argv":["npx","--yes","@biomejs/biome@2.3.10","check","static/js","tests/js"],"exitCode":0},{"name":"pytest","cwd":".","argv":["python","-m","pytest"],"exitCode":0},{"name":"CT-001 消費端","cwd":".","argv":["node","--test","tests/js/*.test.js"],"exitCode":0},{"name":"CT-001 提供端","cwd":".","argv":["python","-m","pytest","tests/contracts"],"exitCode":0}],"time":"2026-12-23T07:13:46.524179+00:00"}
+- 驗證：測試先行，先建立沒有結果的空殼，`python -m pytest tests/experiments/test_pipelines.py tests/experiments/test_evaluate.py -m "not real_raft"` 為 14 項不符預期、64 項通過；實作後相同指令 78 項通過，其中一個既有案例因 `cases.csv` 新增條件而改為只看主結果。300 組隨機資料的主結果、25 部的調參試驗與選定門檻和修改前逐位元相同。以一部 100 幀的合成短片產生 7 部並執行評估器：未抑制時多出的誤報落在凍結恢復點附近，三種長度的凍結都保留在 0.5 秒的結果。`quality.py` 第一次在 Biome 失敗：8 個沒有改過的 JS 檔在本機副本是 CRLF（版本庫為 LF，由 Git for Windows 的 `core.autocrlf=true` 轉換），還原為與版本庫逐位元相同的 LF 後重跑，六項檢查通過
+- 已知限制：沒有實拍影片，兩項比較的實際差異尚無數據；30 FPS 的 15 幀凍結剛好 0.5 秒，少偵測一幀就會被排除；沒有真實 NVIDIA 證據；專案沒有 `.gitattributes`，Windows 上切換或合併分支後，JS 檔可能再變成 CRLF 而讓 Biome 失敗
+- 人工決定：核准補做兩項比較；未人工簽收
+- 驗收依據：P08-AC13、P08-AC14 自動測試證據已保存；人工驗收隨 P08 一併進行
+- 交接：W0050～W0053 的變更已合併至 `main`（ad1c6a6）；本次變更全部未提交，位於 `feat/p08-plan-comparisons`，含新檔 `docs/ai/changes/CR-006.md`；提交、推送與合併須分別取得授權
+
+## W0055 P08 修正補充比較的審查發現
+
+- 時間與工作者：2026-12-23T15:36+08:00，Claude Code（P08 補充比較工作階段）
+- 開工確認：P08 沿用 W0039；使用者於 2026-12-23 看過規範與規格兩份審查後回覆「全部修正」
+- 任務與狀態：P08-T10 完成，P08-AC13、P08-AC14 更新證據；P08 維持已阻塞（P08-T02、P08-T03、P08-AC03 缺實際影片）
+- 規格確認：V1 沿用；需求正文與產品判定不變
+- 影響階段：P05、P08
+- 異動規則：無
+- 規則待辦：無
+- 管理項目：CR-005、CR-006
+- 變更與原因：`detectors/events.py` 抽出 `build_deletion_baselines`，正式偵測與未抑制結果共用，避免日後做法不同；`experiments/pipelines.py` 的偵測結果改以條件為鍵的單一對照表；`experiments/evaluate.py` 每種條件只組一次報表，輸出改依條件列舉而非顯示名稱；測試補上時間戳容許誤差與每項選定門檻，移除防禦式取值；文件修正 `SPEC.md` 的矛盾、名詞表、CR-005 與 CR-006 的成本欄、檢查報告的過期步驟與操作清單的 Recall 說明，並更正 P08-AC14 證據（W0054 的真實編碼影片只有 30 FPS）
+- 工作區：feat/p08-plan-comparisons;head=ad1c6a6;working_tree=modified;python=3.11.9;torch=2.7.1+cpu
+- 驗證失效：W0054 關卡結果因修改 `detectors/events.py` 與 `experiments/` 而失效
+- 驗證：以刻意改錯確認新測試有效：把容許誤差改為 1e-9、把主規則的 SSIM 或 Farneback 門檻固定為初始值，修改前的測試都抓不到，現在各有 1 項不符預期。500 組隨機資料的完整偵測輸出、300 組的主結果、25 部的調參試驗與選定門檻都和 `ad1c6a6` 相同；3 個來源（兩個 30 FPS、一個 60 FPS）21 部真實編碼合成影片的三份報表與重構前逐位元相同，60 FPS 的 15 幀凍結只在 0.5 秒的結果漏判。全部檢查分批平行執行：Python 494 項（含提供端契約 26 項）、Node 217 項、Ruff、Ruff format、Biome 通過。沒有使用 `quality.py` 執行，因此沒有關卡結果
+- 已知限制：沒有實拍影片與真實 NVIDIA 證據；`quality.py` 每項檢查上限 900 秒，W0054 的 pytest 用了 861 秒，可能逾時；專案沒有 `.gitattributes`，Windows 上 JS 檔可能再變成 CRLF 而讓 Biome 失敗
+- 人工決定：核准修正全部審查發現；未人工簽收
+- 驗收依據：P08-AC13、P08-AC14 自動測試證據已保存；人工驗收隨 P08 一併進行
+- 交接：W0054 與本次變更全部未提交，位於 `feat/p08-plan-comparisons`，含新檔 `docs/ai/changes/CR-006.md`；合併前須以 `quality.py` 重跑完整關卡；提交、推送與合併須分別取得授權
+
+## W0056 P08 重跑品質關卡並提交
+
+- 時間與工作者：2026-12-23T15:47+08:00，Claude Code（P08 補充比較工作階段）
+- 開工確認：不涉及實作；使用者於 2026-12-23 回覆「重跑品質關卡，通過後提交」
+- 任務與狀態：P08 維持已阻塞，任務與驗收沒有變更
+- 規格確認：V1 沿用；需求正文、判定規則與驗收條件不變
+- 影響階段：P08
+- 異動規則：無
+- 規則待辦：無
+- 管理項目：無
+- 變更與原因：只更新關卡結果與文件；程式與 W0055 相同
+- 工作區：feat/p08-plan-comparisons;head=ad1c6a6;working_tree=modified;python=3.11.9;torch=2.7.1+cpu;OMP_NUM_THREADS=2
+- 關卡結果：{"baseline":"feat/p08-plan-comparisons;head=ad1c6a6;working_tree=modified;python=3.11.9;torch=2.7.1+cpu;OMP_NUM_THREADS=2","config":"023ae9ed69574de2e6e527d06fbfd5fe786072b2cdba6d22c61538b62cffde23","contracts":["CT-001"],"checks":[{"name":"Ruff lint","cwd":".","argv":["ruff","check","."],"exitCode":0},{"name":"Ruff format","cwd":".","argv":["ruff","format","--check","."],"exitCode":0},{"name":"Biome","cwd":".","argv":["npx","--yes","@biomejs/biome@2.3.10","check","static/js","tests/js"],"exitCode":0},{"name":"pytest","cwd":".","argv":["python","-m","pytest"],"exitCode":0},{"name":"CT-001 消費端","cwd":".","argv":["node","--test","tests/js/*.test.js"],"exitCode":0},{"name":"CT-001 提供端","cwd":".","argv":["python","-m","pytest","tests/contracts"],"exitCode":0}],"time":"2026-12-23T07:47:05.347998+00:00"}
+- 驗證：`quality.py` 六項檢查通過：Python 494 項（340.63 秒）、Node 217 項、提供端契約 26 項、Ruff、Ruff format、Biome；執行前設定環境變數 `OMP_NUM_THREADS=2`
+- 已知限制：沒有實拍影片與真實 NVIDIA 證據；專案沒有 `.gitattributes`，Windows 上 JS 檔可能再變成 CRLF 而讓 Biome 失敗
+- 人工決定：授權提交；未授權推送與合併；未人工簽收
+- 驗收依據：無新增
+- 交接：W0054～W0056 的變更提交於 `feat/p08-plan-comparisons`；推送與合併須分別取得授權

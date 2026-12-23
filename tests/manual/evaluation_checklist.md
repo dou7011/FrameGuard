@@ -127,8 +127,9 @@ RTX 50 系列必須使用上面的 `cu128` 版，較舊的 CUDA 版不支援。
 
 | 檔案 | 看什麼 | 結果 |
 | --- | --- | --- |
-| `metrics.csv` | 四個刪幀單特徵基準、兩組主規則，以及凍結的三組（`freeze_diff`、`freeze_ssim`、`freeze`）都有各自的 TP、FP、FN、Precision、Recall、F1 | |
-| `cases.csv` | 挑幾筆誤報與漏判，打開影片對照影格，確認紀錄屬實 | |
+| `metrics.csv` | `condition` 為 `main` 的列是主結果：四個刪幀單特徵基準、兩組主規則，以及凍結的三組（`freeze_diff`、`freeze_ssim`、`freeze`）都有各自的 TP、FP、FN、Precision、Recall、F1 | |
+| `metrics.csv` 的補充結果 | `unsuppressed_boundaries` 是刪幀六組未排除凍結邊界的結果，誤報通常較多；`min_half_second` 是凍結三組只計至少 0.5 秒的結果。兩者用來對照，不取代主結果。60 FPS 影片的 15 幀凍結只有 0.25 秒，在 `min_half_second` 一定算漏判，Recall 會因此偏低，不代表偵測變差 | |
+| `cases.csv` | 先篩選 `condition` 為 `main`，挑幾筆誤報與漏判，打開影片對照影格，確認紀錄屬實 | |
 | `timing.json` | `groups` 只有一組，`gpu` 是你的顯示卡型號，`device` 為 `cuda`，`is_cpu_fallback` 為 `false`；有兩種光流的耗時與處理 FPS；`analysis_size` 是實際分析的小尺寸 | |
 | `metrics.json` | `failures` 是空的，或每一筆都有合理原因；`is_tuning_verified` 為 `true`，表示門檻與調參結果一致 | |
 

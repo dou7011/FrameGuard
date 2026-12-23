@@ -1,7 +1,7 @@
 # FrameGuard 完整計畫規格書
 
 <!-- project-pilot:begin -->
-> 專案同步：W0053（P08）｜當前：P08（已阻塞）
+> 專案同步：W0056（P08）｜當前：P08（已阻塞）
 
 ## 實作與驗收現況
 
@@ -14,18 +14,18 @@
 | [P05 共用特徵、事件判定與分析核心可輸出完整結果](phases/P05.md) | 已完成 | 5/5 | 7/7 | 通過 W0028 | 通過 W0027 | 不適用：本階段產生 `result.data` 結構，API 邊界與 CT-001 於 P06 驗證 |
 | [P06 本機任務 API、取消清理與 CT-001 契約](phases/P06.md) | 已完成 | 4/4 | 5/5 | 通過 W0035 | 通過 W0033 | 通過 W0033 |
 | [P07 前端預覽、結果並列與精確播放器](phases/P07.md) | 已完成 | 5/5 | 8/8 | 通過 W0038 | 通過 W0037 | 通過 W0037 |
-| [P08 小規模評估、門檻固定與比較報表](phases/P08.md) | 已阻塞 | 6/8 | 11/12 | 未確認 | 通過 W0053 | 不適用：命令列評估工具，無 API 邊界 |
+| [P08 小規模評估、門檻固定與比較報表](phases/P08.md) | 已阻塞 | 8/10 | 13/14 | 未確認 | 通過 W0056 | 不適用：命令列評估工具，無 API 邊界 |
 | [P09 跨平台整合、交付文件與展示準備](phases/P09.md) | 待開始 | 0/5 | 0/5 | 未確認 | 未執行 | 未執行 |
 
-最新紀錄：[W0053](WORKLOG.md) 修正程式審查的發現
+最新紀錄：[W0056](WORKLOG.md) 重跑品質關卡並提交
 
-- 影響階段：P02、P04、P05、P07、P08
+- 影響階段：P08
 - 異動規則：無
 - 規則待辦：無
-- 變更與原因：`static/js/player.js` 離開已核對的影格後重新核對，回報中斷時位置改依播放時間；`experiments/` 的產生器記錄影片 `sha256`，評估前核對內容並取代只比幀數，雜湊共用新檔 `files.py`；`pipelines.py` 調參重用局部門檻與凍結邊界，不再重跑完整偵測；`detectors/events.py` 的活動條件集中在一處；`tests/detectors/test_flow.py` 拆成兩個案例；文件補上 R02、N06 追溯、前端時限說明與過期的影片期限
-- 驗證：紅燈指令 `node --test tests/js/player.test.js`（3 項不符預期）、`python -m pytest tests/experiments/test_pipelines.py tests/experiments/test_evaluate.py tests/experiments/test_generate.py::test_annotations_identify_the_content_of_each_video`（3 項不符預期）；綠燈為相同指令全數通過，`quality.py` 六項檢查通過。500 組隨機資料的偵測結果與 131 筆調參試驗和修改前完全相同，12 部合成資料的調參由 0.84 秒降為 0.16 秒；內建 Chromium 顯示面板時，新舊播放器各 24 次操作都有影格回報並標示相符
-- 停在：評估器、凍結單特徵對照（CR-005）、調參前修正（P08-T06）、檢查報告非必要項目（P08-T07）與其審查修正（P08-T08）已完成並通過測試；調參預定於 12/23～12/24 影片到位後開始；W0041 的門檻已撤回，`config.py` 為初始值
-- 下一步：取得授權後提交並合併 `fix/p08-optional-review-items`；組長在 RTX 5060 Ti 電腦依 `tests/manual/evaluation_checklist.md` 於 12/23～12/24 從 Pexels 手動下載約 10～15 部影片（不公開）、產生資料集並跑調參組；再由 AI 把 `tuning.json` 的選定值寫入 `config.py` 與 `experiments/pipelines.py`，之後以 `--tuning` 核對門檻並跑測試組
+- 變更與原因：只更新關卡結果與文件；程式與 W0055 相同
+- 驗證：`quality.py` 六項檢查通過：Python 494 項（340.63 秒）、Node 217 項、提供端契約 26 項、Ruff、Ruff format、Biome；執行前設定環境變數 `OMP_NUM_THREADS=2`
+- 停在：評估器、凍結單特徵對照（CR-005）、調參前修正（P08-T06）、檢查報告非必要項目（P08-T07）與其審查修正（P08-T08）、計畫書 §7.2 的兩項補充比較（CR-006、P08-T09）與其審查修正（P08-T10）已完成並通過測試；調參預定於 12/23～12/24 影片到位後開始；W0041 的門檻已撤回，`config.py` 為初始值
+- 下一步：取得授權後推送並合併 `feat/p08-plan-comparisons`；組長在 RTX 5060 Ti 電腦依 `tests/manual/evaluation_checklist.md` 於 12/23～12/24 從 Pexels 手動下載約 10～15 部影片（不公開）、產生資料集並跑調參組；再由 AI 把 `tuning.json` 的選定值寫入 `config.py` 與 `experiments/pipelines.py`，之後以 `--tuning` 核對門檻並跑測試組
 - 阻塞：評估用影片尚未到位（組長於 12/23～12/24 從 Pexels 手動下載，只在本機使用）；合成資料不可替代實拍驗收
 
 ## 變更、決策與改善紀錄
@@ -34,7 +34,8 @@
 - [CR-002](changes/CR-002.md) 統一 API 回應格式｜已核准｜W0038
 - [CR-003](changes/CR-003.md) 對齊斷線判定、本機主機檢查與訊息通道的條文｜已完成｜W0035
 - [CR-004](changes/CR-004.md) 提前處理依賴漏洞與第三方授權｜待驗收｜W0047
-- [CR-005](changes/CR-005.md) 補上凍結的單特徵對照｜待驗收｜W0049
+- [CR-005](changes/CR-005.md) 補上凍結的單特徵對照｜待驗收｜W0055
+- [CR-006](changes/CR-006.md) 補上計畫書 §7.2 的兩項補充比較｜待驗收｜W0055
 - [ADR-001](decisions/ADR-001.md) 本機單一 Flask 程序＋spawn 分析子程序＋NDJSON 串流｜已採用｜W0001
 - [ADR-002](decisions/ADR-002.md) 範圍分為展示必備層與延伸層｜已採用｜W0001
 - [ADR-003](decisions/ADR-003.md) API 回應採 HTTP 狀態碼＋單一錯誤物件，不加外層包裝｜已採用｜W0029
@@ -85,6 +86,10 @@
 | 無法判定區間 | 分不出自然靜止與凍結，或無法建立局部門檻的影格區間，不算檢出 | `undetermined_intervals` |
 | 邊界候選 | 與凍結起點或恢復點重合的刪幀候選，只註記、不列為刪幀 | `boundary_candidates` |
 | 壓縮殘差 | 凍結起訖處因影片壓縮而略有變化的影格，最多 3 組，計入凍結區間 | `freeze_residue_*` |
+| 結果條件 | 評估報表的一組結果所用的條件；`main` 為主結果，其餘為補充結果 | `condition` |
+| 補充結果 | 與主結果只差一個條件的對照結果，沿用相同門檻，不用於選門檻 | `supplementary` |
+| 未抑制凍結邊界 | 補充結果之一：刪幀管線保留與凍結起點或恢復點重合的候選 | `unsuppressed_boundaries` |
+| 凍結至少 0.5 秒 | 補充結果之一：凍結管線只計持續時間至少 0.5 秒的區間 | `min_half_second` |
 
 ### 外部依賴、限制與假設
 
@@ -193,10 +198,10 @@ YouTube 或遠端網址、攝影機錄製、帳號、資料庫、歷史紀錄、
 ### R09 小規模批次評估與調參（必備）
 
 - 使用者、觸發與前置：已有產生的資料集與分組。
-- 主流程：`python -m experiments.evaluate --dataset … --split test --output …`，與網頁共用 `analyze_video` 與 `config.py`；刪幀接點差 ≤ 3 幀、凍結 IoU ≥ 0.5 確定性一對一配對；分事件類型及修改長度計 TP／FP／FN、Precision、Recall、F1（分母 0 標 `N/A`）；另列接點平均絕對誤差、凍結起迄誤差與 IoU、正常影片誤報比例、證據不足比例、處理 FPS、兩種光流耗時、硬體與解析度；比較 diff、SSIM、Farneback、RAFT 刪幀單特徵基準與兩組主規則；凍結比較影格差異、SSIM、兩者合併，三組使用相同活動檢查（CR-005）。門檻只在調參組決定並固定，記錄最終值。
+- 主流程：`python -m experiments.evaluate --dataset … --split test --output …`，與網頁共用 `analyze_video` 與 `config.py`；刪幀接點差 ≤ 3 幀、凍結 IoU ≥ 0.5 確定性一對一配對；分事件類型及修改長度計 TP／FP／FN、Precision、Recall、F1（分母 0 標 `N/A`）；另列接點平均絕對誤差、凍結起迄誤差與 IoU、正常影片誤報比例、證據不足比例、處理 FPS、兩種光流耗時、硬體與解析度；比較 diff、SSIM、Farneback、RAFT 刪幀單特徵基準與兩組主規則；凍結比較影格差異、SSIM、兩者合併，三組使用相同活動檢查（CR-005）。刪幀主結果先排除凍結邊界，另列未抑制凍結邊界的結果；凍結主設定為 5 幀，另列持續至少 0.5 秒的結果，依時間戳計算（CR-006）。門檻只在調參組決定並固定，記錄最終值。
 - 替代與失敗流程：證據不足不算正確；執行失敗另列，不剔除；報表只寫入指定輸出資料夾。
 - 可觀察結果：同資料與種子重跑，指標檔內容相同。
-- 目前實作與證據：評估器分為 `experiments/evaluate.py`（命令列與報表）、`scoring.py`（配對與指標）、`pipelines.py`（四個刪幀單特徵基準、兩組主規則、兩個凍結單特徵基準、共用凍結與調參）、`measurement.py`（特徵量測與存檔）。調參組另輸出 `tuning.json`；兩組都輸出 `metrics.json`、`metrics.csv`、`cases.csv`（誤報與漏判）與 `timing.json`，特徵存於輸出資料夾的 `measurements/`，影片或量測程式改變即重算。證據不足比例為整片狀態是證據不足的影片占已分析影片的比例；分長度統計以版本（事件類型加長度）分組。凍結單特徵基準 `freeze_diff`、`freeze_ssim` 只替換低變化與壓縮殘差的條件，活動檢查沿用合併規則的門檻，壓縮殘差門檻沿用 `config.py`；刪幀管線一律以合併規則的凍結邊界排除候選（W0048）。`timing.json` 分別列出原始與實際分析解析度、顯示卡型號、是否改用 CPU、套件版本與 Git 版本；耗時依硬體與運算裝置分組，不合併平均。`tuning.json` 在沒有成功影片時 `selected` 為 `null`，並以 `untuned_event_kinds` 與 `warnings` 標示沒有樣本的事件類型與失敗部數；調參時顯示進度（W0049）。自動測試通過，合成資料 4 個來源 28 部已跑完兩組（W0044，當時尚無凍結單特徵基準）；實際影片的調參、測試與門檻固定未做，`config.py` 為初始值。影片內容的 SHA-256 與標註不同時不分析並列為失敗，因此同長度的版本互換也會被發現（W0053）；測試組可用 `--tuning` 指定 `tuning.json`，門檻、資料集不一致或沒有選出門檻時，在分析影片前停止，`metrics.json` 以 `is_tuning_verified` 記錄是否核對（W0050）。
+- 目前實作與證據：評估器分為 `experiments/evaluate.py`（命令列與報表）、`scoring.py`（配對與指標）、`pipelines.py`（四個刪幀單特徵基準、兩組主規則、兩個凍結單特徵基準、共用凍結與調參）、`measurement.py`（特徵量測與存檔）。調參組另輸出 `tuning.json`；兩組都輸出 `metrics.json`、`metrics.csv`、`cases.csv`（誤報與漏判）與 `timing.json`，特徵存於輸出資料夾的 `measurements/`，影片或量測程式改變即重算。證據不足比例為整片狀態是證據不足的影片占已分析影片的比例；分長度統計以版本（事件類型加長度）分組。凍結單特徵基準 `freeze_diff`、`freeze_ssim` 只替換低變化與壓縮殘差的條件，活動檢查沿用合併規則的門檻，壓縮殘差門檻沿用 `config.py`；刪幀的主結果一律以合併規則的凍結邊界排除候選（W0048）。`timing.json` 分別列出原始與實際分析解析度、顯示卡型號、是否改用 CPU、套件版本與 Git 版本；耗時依硬體與運算裝置分組，不合併平均。`tuning.json` 在沒有成功影片時 `selected` 為 `null`，並以 `untuned_event_kinds` 與 `warnings` 標示沒有樣本的事件類型與失敗部數；調參時顯示進度（W0049）。自動測試通過，合成資料 4 個來源 28 部已跑完兩組（W0044，當時尚無凍結單特徵基準）；實際影片的調參、測試與門檻固定未做，`config.py` 為初始值。影片內容的 SHA-256 與標註不同時不分析並列為失敗，因此同長度的版本互換也會被發現（W0053）；測試組可用 `--tuning` 指定 `tuning.json`，門檻、資料集不一致或沒有選出門檻時，在分析影片前停止，`metrics.json` 以 `is_tuning_verified` 記錄是否核對（W0050）。補充結果列於 `metrics.json` 的 `supplementary`，`metrics.csv`、`cases.csv` 以 `condition` 欄區分：`main` 為主結果，`unsuppressed_boundaries` 為六條刪幀管線未抑制凍結邊界的結果，`min_half_second` 為三條凍結管線只計至少 0.5 秒的結果；兩者沿用調參組為主設定選定的門檻，不另外調參，也不影響主結果與門檻選擇。持續時間取偵測區間的起訖時間（含壓縮殘差），容許 3 毫秒的時間戳誤差（W0054）。未抑制的主規則與產品偵測共用 `detectors/events.py` 的 `build_deletion_baselines`，確保只差凍結邊界一個條件（W0055）。
 
 ### R10 安裝、模型準備與跨平台交付（必備）
 
@@ -367,7 +372,7 @@ PyTorch 維持 2.7.1：升級可能改變光流數值與 CUDA 相容性，須重
 | R06 | [P07](phases/P07.md)；P06 | P07-T01、P07-T02 前端取消、不持久化與本機回看 | `static/js/session.js`、`static/js/app.js` | P07-AC03、P07-AC04 刪檔後仍可回看、各時點取消與重整無結果 | 自動測試與瀏覽器驗證通過 W0037，人工驗收通過 W0038 |
 | R07 | [P07](phases/P07.md)；P06 | P07-T02、P07-T03、P07-T05 結果、播放器、人工驗收腳本 | `static/js/player.js`、`static/js/timeline.js`、`static/js/controls.js`、`static/js/results.js`、`static/js/snapshots.js`、`static/js/charts.js`、`tests/manual/frontend_checklist.md` | P07-AC02、P07-AC03、P07-AC08 逐幀幀號、跳轉重播與截圖、快速操作 | 自動測試與瀏覽器驗證通過 W0037，人工驗收通過 W0038 |
 | N04 | [P07](phases/P07.md)；P06 | P07-T04 無障礙精簡版 | `templates/index.html`、`static/css/style.css`、`static/js/controls.js` | P07-AC06、P07-AC07 鍵盤主流程、非顏色狀態、錯誤可讀 | 自動測試與瀏覽器驗證通過 W0037，人工驗收通過 W0038 |
-| R09 | [P08](phases/P08.md)；P04、P05 | P08-T01、P08-T02、P08-T03、P08-T05、P08-T06、P08-T07、P08-T08 評估器、調參、比較輸出、凍結單特徵對照（CR-005）、調參前修正、標註與門檻核對 | `experiments/evaluate.py`、`scoring.py`、`pipelines.py`、`measurement.py`、`environment.py`、`config.py` 最終值 | P08-AC01、P08-AC02、P08-AC03、P08-AC06、P08-AC07、P08-AC08、P08-AC09 可重現、N/A 與失敗、實測結果、凍結對照、硬體與解析度、樣本不足標示 | P08-AC01、P08-AC02 自動測試通過 W0044；P08-AC06 自動測試通過 W0048；P08-AC07、P08-AC08 自動測試通過 W0049；P08-AC09 自動測試通過 W0053；實際影片調參與實測未測 |
+| R09 | [P08](phases/P08.md)；P04、P05 | P08-T01、P08-T02、P08-T03、P08-T05、P08-T06、P08-T07、P08-T08、P08-T09、P08-T10 評估器、調參、比較輸出、凍結單特徵對照（CR-005）、補充比較（CR-006）、調參前修正、標註與門檻核對 | `experiments/evaluate.py`、`scoring.py`、`pipelines.py`、`measurement.py`、`environment.py`、`config.py` 最終值 | P08-AC01、P08-AC02、P08-AC03、P08-AC06、P08-AC07、P08-AC08、P08-AC09、P08-AC13、P08-AC14 可重現、N/A 與失敗、實測結果、凍結對照、補充比較、硬體與解析度、樣本不足標示 | P08-AC01、P08-AC02 自動測試通過 W0044；P08-AC06 自動測試通過 W0048；P08-AC07、P08-AC08 自動測試通過 W0049；P08-AC09 自動測試通過 W0053；P08-AC13、P08-AC14 自動測試通過 W0055；實際影片調參與實測未測 |
 | R03 | [P08](phases/P08.md)；P05 | P08-T07 凍結證據列出有效接點數 | `detectors/events.py`、`static/js/labels.js` | P08-AC10、P08-AC11 單側有效接點不足時列出條件、足夠時全部符合 | 自動測試通過 W0050 |
 | R06 | [P08](phases/P08.md)；P07 | P08-T07 請求逾時與保留途中取消的結果 | `static/js/api.js`、`static/js/session.js` | P08-AC10、P08-AC11 逾時與斷線不誤報已取消、正常清理後顯示已取消 | 自動測試通過 W0050 |
 | R07 | [P08](phases/P08.md)；P07 | P08-T07、P08-T08 影格核對與播放位置 | `static/js/player.js`、`static/js/ndjson.js` | P08-AC10、P08-AC11 未核對不標相符、位置前進、已核對維持相符 | 自動測試與內建 Chromium 驗證通過 W0053；正式版 Chrome、Edge 未測 |
@@ -457,11 +462,13 @@ P09 納入計畫書 §8.1 全部驗收清單：真實雙光流、錯誤訊息、
 | 問題 | 責任人 | 最晚決定 | 阻塞階段 |
 | --- | --- | --- | --- |
 | 組員分工內容、LICENSE 是否列出姓名 | 組長 | 交付前 | 不阻塞（影響簡報與 LICENSE） |
-| 計畫書 §7.2 的兩項比較是否縮減（未抑制凍結邊界的刪幀結果、凍結至少 0.5 秒） | 組長 | 跑測試組前 | 不阻塞調參；影響 P08 報表 |
 | 下載約 10～15 部評估影片並記錄授權（來源已定，見 D17） | 組長 | 12/24 | P08 |
 
 ### 規格演進與實作證據
 
+- W0056：正文不變，只重跑 P08 的完整品質關卡並記錄結果；程式與 W0055 相同。
+- W0055：CR-006 審查後修正 R09 現況中「刪幀管線一律排除凍結邊界」的矛盾，限定為主結果；名詞表新增結果條件、補充結果與兩種條件；新增 P08-T10，P08-AC13、P08-AC14 補上門檻與時間戳誤差的情境；CR-005、CR-006 補記交付順序與成本。需求正文與產品判定不變。
+- W0054：依 CR-006，R09 補上計畫書 §7.2 的未抑制凍結邊界刪幀結果與至少 0.5 秒凍結結果，解除對應的待決問題；新增 P08-T09、P08-AC13、P08-AC14；R03 的產品判定、網頁與 CT-001 不變。
 - W0053：依程式審查修正 R07 的影格核對與播放位置、R09 的標註核對（改比影片內容），R08 的標註新增 `sha256`，N03 註明前端回應上限的位置，補上 R02、N06 的追溯；需求與判定規則不變，新增 P08-T08、P08-AC12。
 - W0052：修訂 D17、D18：評估改用 Pexels 影片且不公開，雲端只放自錄影片的各版本；取代 W0051 的授權限制，需求、判定規則與驗收條件不變。
 - W0051：記錄組長對評估與展示電腦、影片來源、實測平台及交付方式的決定（D16～D18），更新待決問題；需求、判定規則與驗收條件不變。

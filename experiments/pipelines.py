@@ -16,6 +16,7 @@ from detectors.events import (
     Method,
     Status,
     build_baseline,
+    build_deletion_baselines,
     detect_events,
     find_deletion_frames,
     find_freezes,
@@ -27,6 +28,8 @@ from experiments.scoring import Span, Summary, match_events, summarize
 DELTA_SCALES = (0.5, 0.75, 1.0, 1.5, 2.0, 3.0)
 FREEZE_SCALES = (0.5, 1.0, 1.5, 2.0, 3.0)
 THRESHOLD_DECIMALS = 6
+MIN_FREEZE_DURATION_S = 0.5
+TIMESTAMP_TOLERANCE_S = 0.003
 
 
 OnTrial = Callable[[int, int], None]
@@ -50,7 +53,22 @@ class Pipeline(StrEnum):
         return EventKind.FREEZE if self in FREEZE_PIPELINES else EventKind.DELETION
 
 
+class Condition(StrEnum):
+    MAIN = "main"
+    UNSUPPRESSED_BOUNDARIES = "unsuppressed_boundaries"
+    MIN_HALF_SECOND = "min_half_second"
+
+
 FREEZE_PIPELINES = frozenset({Pipeline.FREEZE_DIFF, Pipeline.FREEZE_SSIM, Pipeline.FREEZE})
+PIPELINES_BY_CONDITION = {
+    Condition.MAIN: tuple(Pipeline),
+    Condition.UNSUPPRESSED_BOUNDARIES: tuple(
+        pipeline for pipeline in Pipeline if pipeline.event_kind == EventKind.DELETION
+    ),
+    Condition.MIN_HALF_SECOND: tuple(
+        pipeline for pipeline in Pipeline if pipeline.event_kind == EventKind.FREEZE
+    ),
+}
 MAIN_RULES = {
     Pipeline.FARNEBACK_SSIM: Method.FARNEBACK,
     Pipeline.RAFT_SMALL_SSIM: Method.RAFT_SMALL,
@@ -89,7 +107,7 @@ FIXED_SETTINGS = Settings()
 class Detection:
     status: Status
     undetermined_count: int
-    spans: Mapping[Pipeline, tuple[Span, ...]]
+    spans: Mapping[Condition, Mapping[Pipeline, tuple[Span, ...]]]
 
 
 @dataclass(frozen=True)
@@ -134,16 +152,18 @@ def _to_freeze_spans(events: Iterable[IntervalEvent]) -> tuple[Span, ...]:
     return tuple((event.start_frame, event.end_frame_exclusive) for event in events)
 
 
-def _freeze_spans(
+def _lasts_half_second(event: IntervalEvent) -> bool:
+    return event.end_s - event.start_s >= MIN_FREEZE_DURATION_S - TIMESTAMP_TOLERANCE_S
+
+
+def _find_freezes(
     video: MeasuredVideo, config: DetectionConfig, limits: LowChangeLimits
-) -> tuple[Span, ...]:
-    return _to_freeze_spans(
-        find_freezes(video.features, video.pts_s, video.duration_s, config, limits)
-    )
+) -> tuple[IntervalEvent, ...]:
+    return find_freezes(video.features, video.pts_s, video.duration_s, config, limits)
 
 
 def _main_freeze_spans(video: MeasuredVideo, config: DetectionConfig) -> tuple[Span, ...]:
-    return _freeze_spans(video, config, LowChangeLimits.from_config(config))
+    return _to_freeze_spans(_find_freezes(video, config, LowChangeLimits.from_config(config)))
 
 
 def _low_change_limits(
@@ -154,10 +174,10 @@ def _low_change_limits(
     return LowChangeLimits(min_ssim=limit, residue_min_ssim=config.freeze_residue_min_ssim)
 
 
-def _freeze_baseline_spans(
+def _find_baseline_freezes(
     video: MeasuredVideo, pipeline: Pipeline, limit: float, config: DetectionConfig
-) -> tuple[Span, ...]:
-    return _freeze_spans(video, config, _low_change_limits(pipeline, limit, config))
+) -> tuple[IntervalEvent, ...]:
+    return _find_freezes(video, config, _low_change_limits(pipeline, limit, config))
 
 
 def _boundary_frames(freezes: Iterable[Span]) -> set[int]:
@@ -191,29 +211,58 @@ def _baseline_spans(
     return _to_deletion_spans(find_spike_frames(values, min_delta, boundary_frames, config))
 
 
-def detect(video: MeasuredVideo, settings: Settings) -> Detection:
-    result = detect_events(video.features, video.pts_s, video.duration_s, settings.detection)
-    freezes = _to_freeze_spans(result.freeze_events)
-    boundary_frames = _boundary_frames(freezes)
-    baselines = {
+def _all_baseline_spans(
+    video: MeasuredVideo, settings: Settings, boundary_frames: set[int]
+) -> dict[Pipeline, tuple[Span, ...]]:
+    return {
         pipeline: _baseline_spans(video, pipeline, min_delta, boundary_frames, settings.detection)
         for pipeline, min_delta in settings.baseline_min_deltas.items()
     }
+
+
+def _unsuppressed_main_rule_spans(
+    video: MeasuredVideo, config: DetectionConfig
+) -> dict[Pipeline, tuple[Span, ...]]:
+    baselines = build_deletion_baselines(video.features, config)
+    return {
+        pipeline: _to_deletion_spans(
+            find_deletion_frames(baselines.ssim_loss, baselines.motions[method], set(), config)
+        )
+        for pipeline, method in MAIN_RULES.items()
+    }
+
+
+def detect(video: MeasuredVideo, settings: Settings) -> Detection:
+    config = settings.detection
+    result = detect_events(video.features, video.pts_s, video.duration_s, config)
+    freezes = {
+        **{
+            pipeline: _find_baseline_freezes(video, pipeline, limit, config)
+            for pipeline, limit in settings.freeze_baseline_limits.items()
+        },
+        Pipeline.FREEZE: result.freeze_events,
+    }
+    boundary_frames = _boundary_frames(_to_freeze_spans(result.freeze_events))
     main_rules = {
         pipeline: _main_rule_spans(result, method) for pipeline, method in MAIN_RULES.items()
-    }
-    freeze_baselines = {
-        pipeline: _freeze_baseline_spans(video, pipeline, limit, settings.detection)
-        for pipeline, limit in settings.freeze_baseline_limits.items()
     }
     return Detection(
         status=result.status,
         undetermined_count=len(result.undetermined_intervals),
         spans={
-            **baselines,
-            **main_rules,
-            **freeze_baselines,
-            Pipeline.FREEZE: freezes,
+            Condition.MAIN: {
+                **_all_baseline_spans(video, settings, boundary_frames),
+                **main_rules,
+                **{pipeline: _to_freeze_spans(events) for pipeline, events in freezes.items()},
+            },
+            Condition.UNSUPPRESSED_BOUNDARIES: {
+                **_all_baseline_spans(video, settings, set()),
+                **_unsuppressed_main_rule_spans(video, config),
+            },
+            Condition.MIN_HALF_SECOND: {
+                pipeline: _to_freeze_spans(filter(_lasts_half_second, events))
+                for pipeline, events in freezes.items()
+            },
         },
     )
 
@@ -319,8 +368,8 @@ class _Tuner:
                         pipeline,
                         (scale,),
                         {"limit": limit},
-                        lambda video, pipeline=pipeline, limit=limit: _freeze_baseline_spans(
-                            video, pipeline, limit, config
+                        lambda video, pipeline=pipeline, limit=limit: _to_freeze_spans(
+                            _find_baseline_freezes(video, pipeline, limit, config)
                         ),
                     )
                 )

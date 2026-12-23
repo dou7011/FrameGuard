@@ -20,6 +20,8 @@ from experiments.generate_test import ANNOTATIONS_FILE
 from experiments.measurement import MeasuredVideo, MeasurementCache, package_versions
 from experiments.pipelines import (
     FIXED_SETTINGS,
+    PIPELINES_BY_CONDITION,
+    Condition,
     Detection,
     LabeledVideo,
     Pipeline,
@@ -31,12 +33,17 @@ from experiments.reasons import OUTPUT_FILE_ADVICE
 from experiments.scoring import NOT_APPLICABLE, Outcome, Span, match_events, summarize
 from experiments.splits import Split
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 NORMAL_VARIANT = "normal"
 ALL_VARIANTS = "all"
 CACHE_FOLDER = "measurements"
 EVENT_NAMES = {EventKind.DELETION: "刪幀", EventKind.FREEZE: "凍結"}
+CONDITION_NAMES = {
+    Condition.UNSUPPRESSED_BOUNDARIES: "未抑制凍結邊界",
+    Condition.MIN_HALF_SECOND: "凍結至少 0.5 秒",
+}
 METRIC_COLUMNS = (
+    "condition",
     "pipeline",
     "event_kind",
     "variant",
@@ -53,6 +60,7 @@ METRIC_COLUMNS = (
     "mean_iou",
 )
 CASE_COLUMNS = (
+    "condition",
     "pipeline",
     "event_kind",
     "file",
@@ -63,6 +71,7 @@ CASE_COLUMNS = (
 )
 
 Analyze = Callable[[Path], AnalysisResult]
+Reports = Mapping[Condition, Mapping[str, Mapping[str, object]]]
 
 
 class EvaluationError(Exception):
@@ -123,7 +132,7 @@ class ScoredVideo:
     version: Version
     measured: MeasuredVideo
     detection: Detection
-    outcomes: Mapping[Pipeline, Outcome]
+    outcomes: Mapping[Condition, Mapping[Pipeline, Outcome]]
 
 
 def analyze_with_product_config(path: Path) -> AnalysisResult:
@@ -204,12 +213,15 @@ def _measure_all(
 def _score(version: Version, measured: MeasuredVideo, settings: Settings) -> ScoredVideo:
     detection = detect(measured, settings)
     outcomes = {
-        pipeline: match_events(
-            pipeline.event_kind,
-            detection.spans[pipeline],
-            version.events[pipeline.event_kind],
-        )
-        for pipeline in Pipeline
+        condition: {
+            pipeline: match_events(
+                pipeline.event_kind,
+                detection.spans[condition][pipeline],
+                version.events[pipeline.event_kind],
+            )
+            for pipeline in PIPELINES_BY_CONDITION[condition]
+        }
+        for condition in Condition
     }
     return ScoredVideo(version, measured, detection, outcomes)
 
@@ -222,21 +234,32 @@ def _ratio(count: int, total: int) -> float | str:
     return count / total if total else NOT_APPLICABLE
 
 
-def _pipeline_report(pipeline: Pipeline, videos: Sequence[ScoredVideo]) -> dict[str, object]:
+def _pipeline_report(
+    condition: Condition, pipeline: Pipeline, videos: Sequence[ScoredVideo]
+) -> dict[str, object]:
     kind = pipeline.event_kind
+    outcomes = [video.outcomes[condition][pipeline] for video in videos]
     by_variant: dict[str, list[Outcome]] = {}
-    for video in videos:
-        by_variant.setdefault(video.version.variant, []).append(video.outcomes[pipeline])
+    for video, outcome in zip(videos, outcomes, strict=True):
+        by_variant.setdefault(video.version.variant, []).append(outcome)
     normal = by_variant.get(NORMAL_VARIANT, [])
     return {
         "event_kind": str(kind),
-        "overall": summarize(kind, [video.outcomes[pipeline] for video in videos]),
-        "by_variant": {
-            variant: summarize(kind, outcomes) for variant, outcomes in by_variant.items()
-        },
+        "overall": summarize(kind, outcomes),
+        "by_variant": {variant: summarize(kind, items) for variant, items in by_variant.items()},
         "normal_false_positive_ratio": _ratio(
             sum(bool(outcome.false_positives) for outcome in normal), len(normal)
         ),
+    }
+
+
+def _build_reports(videos: Sequence[ScoredVideo]) -> Reports:
+    return {
+        condition: {
+            str(pipeline): _pipeline_report(condition, pipeline, videos)
+            for pipeline in PIPELINES_BY_CONDITION[condition]
+        }
+        for condition in Condition
     }
 
 
@@ -259,6 +282,7 @@ def _build_metrics(
     videos: Sequence[ScoredVideo],
     failures: Sequence[Failure],
     is_tuning_verified: bool,
+    reports: Reports,
 ) -> dict[str, object]:
     statuses = [video.detection.status for video in videos]
     return {
@@ -277,7 +301,12 @@ def _build_metrics(
         "low_discernibility_files": [
             video.version.file for video in videos if video.version.is_low_discernibility
         ],
-        "pipelines": {str(pipeline): _pipeline_report(pipeline, videos) for pipeline in Pipeline},
+        "pipelines": reports[Condition.MAIN],
+        "supplementary": {
+            str(condition): report
+            for condition, report in reports.items()
+            if condition != Condition.MAIN
+        },
     }
 
 
@@ -349,24 +378,25 @@ def _build_timing(videos: Sequence[ScoredVideo]) -> dict[str, object]:
     }
 
 
-def _metric_rows(metrics: Mapping[str, object]) -> list[dict[str, object]]:
-    rows = []
-    for pipeline, report in metrics["pipelines"].items():
-        for variant, summary in ({ALL_VARIANTS: report["overall"]} | report["by_variant"]).items():
-            rows.append(
-                {
-                    "pipeline": pipeline,
-                    "event_kind": report["event_kind"],
-                    "variant": variant,
-                    **summary,
-                }
-            )
-    return rows
+def _metric_rows(reports: Reports) -> list[dict[str, object]]:
+    return [
+        {
+            "condition": str(condition),
+            "pipeline": pipeline,
+            "event_kind": report["event_kind"],
+            "variant": variant,
+            **summary,
+        }
+        for condition, pipelines in reports.items()
+        for pipeline, report in pipelines.items()
+        for variant, summary in ({ALL_VARIANTS: report["overall"]} | report["by_variant"]).items()
+    ]
 
 
 def _case_rows(videos: Sequence[ScoredVideo]) -> list[dict[str, object]]:
     return [
         {
+            "condition": str(condition),
             "pipeline": str(pipeline),
             "event_kind": str(pipeline.event_kind),
             "file": video.version.file,
@@ -375,11 +405,12 @@ def _case_rows(videos: Sequence[ScoredVideo]) -> list[dict[str, object]]:
             "start_frame": start,
             "end_frame_exclusive": end if pipeline.event_kind == EventKind.FREEZE else "",
         }
-        for pipeline in Pipeline
+        for condition in Condition
+        for pipeline in PIPELINES_BY_CONDITION[condition]
         for video in videos
         for outcome, spans in (
-            ("false_positive", video.outcomes[pipeline].false_positives),
-            ("miss", video.outcomes[pipeline].misses),
+            ("false_positive", video.outcomes[condition][pipeline].false_positives),
+            ("miss", video.outcomes[condition][pipeline].misses),
         )
         for start, end in spans
     ]
@@ -473,9 +504,10 @@ def evaluate_dataset(
             labeled, failures, settings, dataset_sha256, output_path / "tuning.json"
         )
     videos = [_score(version, video, settings) for version, video in measured]
-    metrics = _build_metrics(seed, split, settings, videos, failures, bool(tuning_path))
+    reports = _build_reports(videos)
+    metrics = _build_metrics(seed, split, settings, videos, failures, bool(tuning_path), reports)
     _write_json(output_path / "metrics.json", metrics)
-    _write_csv(output_path / "metrics.csv", METRIC_COLUMNS, _metric_rows(metrics))
+    _write_csv(output_path / "metrics.csv", METRIC_COLUMNS, _metric_rows(reports))
     _write_csv(output_path / "cases.csv", CASE_COLUMNS, _case_rows(videos))
     timing = _build_timing(videos)
     _write_json(output_path / "timing.json", timing)
@@ -487,12 +519,19 @@ def evaluate_dataset(
     return metrics
 
 
-def _print_summary(metrics: Mapping[str, object]) -> None:
-    print(f"已分析 {metrics['analyzed_count']}/{metrics['video_count']} 部影片")
-    for pipeline, report in metrics["pipelines"].items():
+def _print_reports(reports: Mapping[str, Mapping[str, object]]) -> None:
+    for pipeline, report in reports.items():
         overall = report["overall"]
         counts = f"TP {overall['tp']}、FP {overall['fp']}、FN {overall['fn']}"
         print(f"{pipeline}：{counts}，F1 {overall['f1']}")
+
+
+def _print_summary(metrics: Mapping[str, object]) -> None:
+    print(f"已分析 {metrics['analyzed_count']}/{metrics['video_count']} 部影片")
+    _print_reports(metrics["pipelines"])
+    for condition, reports in metrics["supplementary"].items():
+        print(f"補充結果：{CONDITION_NAMES[Condition(condition)]}")
+        _print_reports(reports)
 
 
 def main(arguments: Sequence[str] | None = None) -> int:

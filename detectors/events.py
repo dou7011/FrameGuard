@@ -169,6 +169,13 @@ class Baseline:
 
 
 @dataclass(frozen=True)
+class DeletionBaselines:
+    diff: Baseline
+    ssim_loss: Baseline
+    motions: Mapping[Method, Baseline]
+
+
+@dataclass(frozen=True)
 class _Timeline:
     pts_s: Sequence[float]
     duration_s: float
@@ -218,6 +225,22 @@ def build_baseline(values: np.ndarray, min_delta: float, config: DetectionConfig
     is_too_sparse = np.isfinite(neighbors).sum(axis=1) < config.min_valid_neighbors
     medians[is_too_sparse] = margins[is_too_sparse] = np.nan
     return Baseline(values, medians, margins)
+
+
+def build_deletion_baselines(features: FeatureSeries, config: DetectionConfig) -> DeletionBaselines:
+    motion_min_deltas = {
+        Method.FARNEBACK: config.farneback_min_delta,
+        Method.RAFT_SMALL: config.raft_small_min_delta,
+    }
+    ssim_loss = 1 - np.array(features.ssim, dtype=float)
+    return DeletionBaselines(
+        diff=build_baseline(np.array(features.diff, dtype=float), config.diff_min_delta, config),
+        ssim_loss=build_baseline(ssim_loss, config.ssim_loss_min_delta, config),
+        motions={
+            method: build_baseline(np.array(motion, dtype=float), motion_min_deltas[method], config)
+            for method, motion in features.motions.items()
+        },
+    )
 
 
 def _runs(flags: np.ndarray) -> list[range]:
@@ -476,23 +499,17 @@ def detect_events(
     timeline = _Timeline(pts_s, duration_s)
     diff = np.array(features.diff, dtype=float)
     ssim = np.array(features.ssim, dtype=float)
-    diff_baseline = build_baseline(diff, config.diff_min_delta, config)
-    ssim_baseline = build_baseline(1 - ssim, config.ssim_loss_min_delta, config)
-    motion_min_deltas = {
-        Method.FARNEBACK: config.farneback_min_delta,
-        Method.RAFT_SMALL: config.raft_small_min_delta,
-    }
-    motion_baselines = {
-        method: build_baseline(np.array(motion, dtype=float), motion_min_deltas[method], config)
-        for method, motion in features.motions.items()
-    }
+    baselines = build_deletion_baselines(features, config)
 
     changes = _ChangeMap(diff, ssim, config, LowChangeLimits.from_config(config))
     still_intervals = _find_still_intervals(changes, timeline)
     freezes = [item for item in still_intervals if item.kind == EventKind.FREEZE]
     undetermined = [item for item in still_intervals if item.kind == EventKind.UNDETERMINED]
     has_no_baseline = np.logical_or.reduce(
-        [np.isnan(baseline.thresholds) for baseline in (ssim_baseline, *motion_baselines.values())]
+        [
+            np.isnan(baseline.thresholds)
+            for baseline in (baselines.ssim_loss, *baselines.motions.values())
+        ]
     )
     undetermined += [
         timeline.interval(EventKind.UNDETERMINED, pairs, (), NO_BASELINE_REASON)
@@ -504,9 +521,9 @@ def detect_events(
     }
     methods = {
         method: _detect_deletions(
-            diff_baseline, ssim_baseline, motion, boundary_frames, timeline, config
+            baselines.diff, baselines.ssim_loss, motion, boundary_frames, timeline, config
         )
-        for method, motion in motion_baselines.items()
+        for method, motion in baselines.motions.items()
     }
     has_events = bool(freezes) or any(item.deletion_events for item in methods.values())
     if has_events:
@@ -517,8 +534,8 @@ def detect_events(
         status = Status.INSUFFICIENT_EVIDENCE
     return DetectionResult(
         status=status,
-        diff_thresholds=_to_thresholds(diff_baseline),
-        ssim_loss_thresholds=_to_thresholds(ssim_baseline),
+        diff_thresholds=_to_thresholds(baselines.diff),
+        ssim_loss_thresholds=_to_thresholds(baselines.ssim_loss),
         freeze_events=tuple(freezes),
         undetermined_intervals=tuple(sorted(undetermined, key=lambda item: item.start_frame)),
         methods=methods,
