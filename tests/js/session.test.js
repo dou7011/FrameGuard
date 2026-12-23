@@ -7,6 +7,7 @@ import {
 	SessionOutcome,
 	SessionStage,
 } from "../../static/js/session.js";
+import { settle } from "./dom_double.js";
 
 const FILE = new Blob(["video"]);
 const RESERVED = {
@@ -101,8 +102,7 @@ test("上傳中取消時停止傳送並每秒重送直到清理完成", async ()
 	});
 	const { session, updates, waits } = makeSession(api);
 	const running = session.run(FILE);
-	await Promise.resolve();
-	await Promise.resolve();
+	await settle();
 
 	session.cancel();
 
@@ -116,8 +116,7 @@ test("連按兩次取消只送出一輪清理確認", async () => {
 	const api = makeApi({ analyze: untilAborted });
 	const { session } = makeSession(api);
 	const running = session.run(FILE);
-	await Promise.resolve();
-	await Promise.resolve();
+	await settle();
 
 	session.cancel();
 	session.cancel();
@@ -177,8 +176,7 @@ test("分析中取消時不中止串流並忽略之後的進度與結果", async
 	});
 	const { session, updates } = makeSession(api);
 	const running = session.run(FILE);
-	await Promise.resolve();
-	await Promise.resolve();
+	await settle();
 
 	session.cancel();
 	assert.equal(options.signal.aborted, false);
@@ -198,8 +196,7 @@ test("已確認清理但串流未結束時不會一直等待", async () => {
 	});
 	const { session } = makeSession(api);
 	const running = session.run(FILE);
-	await Promise.resolve();
-	await Promise.resolve();
+	await settle();
 
 	session.cancel();
 
@@ -214,8 +211,7 @@ for (const [name, answer] of [
 		const api = makeApi({ analyze: untilAborted, cancel: [answer] });
 		const { session } = makeSession(api);
 		const running = session.run(FILE);
-		await Promise.resolve();
-		await Promise.resolve();
+		await settle();
 
 		session.cancel();
 
@@ -227,8 +223,7 @@ test("一直停在清理中時於上限後回報無法確認", async () => {
 	const api = makeApi({ analyze: untilAborted, cancel: ["cleaning"] });
 	const { session } = makeSession(api);
 	const running = session.run(FILE);
-	await Promise.resolve();
-	await Promise.resolve();
+	await settle();
 
 	session.cancel();
 
@@ -245,8 +240,7 @@ test("清理失敗時傳回伺服器的錯誤", async () => {
 	const api = makeApi({ analyze: untilAborted, cancel: [failure] });
 	const { session } = makeSession(api);
 	const running = session.run(FILE);
-	await Promise.resolve();
-	await Promise.resolve();
+	await settle();
 
 	session.cancel();
 
@@ -281,8 +275,7 @@ test("離開頁面時以可在關閉後送達的請求取消任務", async () =>
 	const api = makeApi({ analyze: () => stream.promise });
 	const { session } = makeSession(api);
 	const running = session.run(FILE);
-	await Promise.resolve();
-	await Promise.resolve();
+	await settle();
 
 	session.abandon();
 	stream.resolve({ type: "cancelled" });
@@ -302,8 +295,7 @@ test("離開時的取消請求發生例外會留下紀錄", async (context) => {
 	};
 	const { session } = makeSession(api);
 	const running = session.run(FILE);
-	await Promise.resolve();
-	await Promise.resolve();
+	await settle();
 
 	session.abandon();
 	stream.resolve({ type: "cancelled" });
@@ -320,8 +312,7 @@ test("清理期間短暫連線失敗時繼續重送", async () => {
 	});
 	const { session } = makeSession(api);
 	const running = session.run(FILE);
-	await Promise.resolve();
-	await Promise.resolve();
+	await settle();
 
 	session.cancel();
 
@@ -338,8 +329,7 @@ test("取消時伺服器回報內部錯誤會保留原因", async () => {
 	const api = makeApi({ analyze: untilAborted, cancel: [failure] });
 	const { session } = makeSession(api);
 	const running = session.run(FILE);
-	await Promise.resolve();
-	await Promise.resolve();
+	await settle();
 
 	session.cancel();
 

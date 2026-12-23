@@ -12,7 +12,7 @@ FrameGuard 是在本機執行的網頁工具，協助檢視者在固定鏡頭影
 - Python 3.11、FFmpeg 與 ffprobe（需在 PATH）
 - 最低以 CPU 執行；有 NVIDIA CUDA 時 RAFT 自動使用 GPU。Apple Silicon 第一版使用 CPU。
 - 瀏覽器：桌面版 Chrome、Edge（驗收對象）
-- 開發另需 Node.js LTS（Biome 與契約測試），使用者執行不需要
+- 開發另需 Node.js LTS（Biome 2.3.10 與契約測試），使用者執行不需要
 - 硬體需求：待確認（P09 依實測數據填入）
 
 ## 安裝與設定
@@ -77,7 +77,7 @@ python -m detectors.analyzer 影片.mp4
 
 - 結果以 JSON 輸出到標準輸出，進度與錯誤輸出到標準錯誤；失敗時結束碼為 1，且不輸出結果。
 - `methods` 分別列出兩種光流的疑似刪幀，`shared.freeze_events` 是共用的疑似凍結，`shared.undetermined_intervals` 是無法判定區間（前後活動不足，分不出自然靜止與凍結）。
-- `boundary_candidates` 是與凍結起點或恢復點重合的候選，只供參考，不算刪幀。
+- `boundary_candidates` 是落在凍結起點到恢復點之間的刪幀候選，只供參考，不算刪幀。
 - 判定參數集中在 `config.py`，目前是初始值，尚未以實拍影片校準。
 
 ## 測試方式
@@ -90,6 +90,7 @@ python -m pytest
 python -m pytest tests/api tests/contracts
 ruff check .
 ruff format --check .
+npx --yes @biomejs/biome@2.3.10 check static/js tests/js
 node --test tests/js/
 python3 docs/ai/quality.py
 ```

@@ -70,7 +70,7 @@ def match_events(kind: EventKind, predicted: Sequence[Span], actual: Sequence[Sp
     )
 
 
-def _ratio(numerator: int, denominator: int) -> float | str:
+def ratio(numerator: int, denominator: int) -> float | str:
     return numerator / denominator if denominator else NOT_APPLICABLE
 
 
@@ -88,9 +88,9 @@ def summarize(kind: EventKind, outcomes: Iterable[Outcome]) -> Summary:
         "tp": tp,
         "fp": fp,
         "fn": fn,
-        "precision": _ratio(tp, tp + fp),
-        "recall": _ratio(tp, tp + fn),
-        "f1": _ratio(2 * tp, 2 * tp + fp + fn),
+        "precision": ratio(tp, tp + fp),
+        "recall": ratio(tp, tp + fn),
+        "f1": ratio(2 * tp, 2 * tp + fp + fn),
         "matched_pairs": tp,
     }
     if kind == EventKind.DELETION:

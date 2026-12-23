@@ -8,6 +8,11 @@ from datetime import datetime
 from graphlib import CycleError, TopologicalSorter
 from pathlib import Path, PurePosixPath
 
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
+if hasattr(sys.stderr, "reconfigure"):
+    sys.stderr.reconfigure(encoding="utf-8")
+
 
 BEGIN = "<!-- project-pilot:begin -->"
 END = "<!-- project-pilot:end -->"

@@ -6,7 +6,7 @@ import {
 	readAnalysis,
 	readCancellation,
 	readReservation,
-} from "../../static/js/ndjson.js";
+} from "../../static/js/responses.js";
 import { findCase } from "./contract.js";
 
 const SUCCESS_LINES = findCase("進度與心跳後接成功結果").response.lines;

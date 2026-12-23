@@ -1,20 +1,16 @@
 from abc import ABC, abstractmethod
 from collections.abc import Sequence
 from dataclasses import dataclass
-from enum import StrEnum
 from fractions import Fraction
 from typing import ClassVar
 
 import cv2
 import numpy as np
 
+from detectors.events import EventKind
+
 CHANGED_GRAY_LEVEL = 15
 ACTIVE_PIXEL_RATIO = 0.001
-
-
-class EventKind(StrEnum):
-    DELETION = "deletion"
-    FREEZE = "freeze"
 
 
 def has_visible_change(previous: np.ndarray, current: np.ndarray) -> bool:

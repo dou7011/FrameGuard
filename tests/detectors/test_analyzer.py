@@ -19,7 +19,7 @@ from detectors.analyzer import (
 )
 from detectors.errors import ErrorCode, VideoError
 from detectors.events import Status
-from detectors.flow import ModelNotReadyError, is_raft_cache_ready
+from detectors.flow import ModelNotReadyError
 from tests.video_factory import (
     paint_indexed_frame,
     paint_static_frame,
@@ -407,13 +407,12 @@ def test_command_line_reports_a_failed_method_without_a_result(
 
 
 @pytest.mark.real_raft
+@pytest.mark.usefixtures("raft_weights")
 def test_deleted_clip_is_analyzed_by_both_real_flows(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     record_property: Callable[[str, object], None],
 ) -> None:
-    if not is_raft_cache_ready():
-        pytest.fail("RAFT 權重尚未準備，請先執行 python -m scripts.prepare_model")
     monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
 
     def paint_with_deletion(index: int, width: int, height: int) -> np.ndarray:

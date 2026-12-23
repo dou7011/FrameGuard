@@ -1,5 +1,4 @@
 import argparse
-import json
 import random
 import shutil
 import sys
@@ -15,7 +14,7 @@ from detectors.video import iter_full_size_images
 from experiments.dataset import VARIANTS, Dataset, Variant, Version, VersionStatus
 from experiments.edits import source_indices
 from experiments.encoding import encode_h264
-from experiments.files import hash_file
+from experiments.files import hash_file, write_json
 from experiments.placement import Placement, choose_placement
 from experiments.reasons import OUTPUT_FILE_ADVICE, Reason, ReasonCode
 from experiments.sources import (
@@ -97,11 +96,6 @@ def _create_version(
     )
 
 
-def _write_json(path: Path, document: dict[str, object]) -> None:
-    text = json.dumps(document, ensure_ascii=False, indent=2, allow_nan=False)
-    path.write_text(text + "\n", encoding="utf-8", newline="\n")
-
-
 def _build_dataset(
     paths: Sequence[Path], output_dir: Path, seed: int, tune_sources: int
 ) -> Dataset:
@@ -138,8 +132,8 @@ def generate_dataset(
     (output_dir / VIDEOS_FOLDER).mkdir(parents=True)
     try:
         dataset = _build_dataset(paths, output_dir, seed, tune_sources)
-        _write_json(output_dir / MANIFEST_FILE, dataset.to_manifest())
-        _write_json(output_dir / ANNOTATIONS_FILE, dataset.to_annotations())
+        write_json(output_dir / MANIFEST_FILE, dataset.to_manifest())
+        write_json(output_dir / ANNOTATIONS_FILE, dataset.to_annotations())
     except BaseException:
         _remove_partial_output(output_dir)
         raise

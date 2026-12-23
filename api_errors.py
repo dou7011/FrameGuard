@@ -23,7 +23,8 @@ class ApiErrorCode(StrEnum):
     INTERNAL_ERROR = "INTERNAL_ERROR"
 
 
-MAX_UPLOAD_MIB = DEFAULT_JOB_CONFIG.max_upload_bytes // BYTES_PER_MIB
+def _file_too_large_message(max_bytes: int) -> str:
+    return f"影片超過 {max_bytes // BYTES_PER_MIB} MiB，請剪短或壓縮後再試。"
 
 
 @dataclass(frozen=True)
@@ -68,7 +69,7 @@ ERRORS: dict[str, ErrorEntry] = {
     ),
     ApiErrorCode.FILE_TOO_LARGE: ErrorEntry(
         HTTPStatus.REQUEST_ENTITY_TOO_LARGE,
-        f"影片超過 {MAX_UPLOAD_MIB} MiB，請剪短或壓縮後再試。",
+        _file_too_large_message(DEFAULT_JOB_CONFIG.max_upload_bytes),
     ),
     ApiErrorCode.MODEL_NOT_READY: ErrorEntry(
         HTTPStatus.SERVICE_UNAVAILABLE,
@@ -89,10 +90,16 @@ ERRORS: dict[str, ErrorEntry] = {
 
 
 class ApiError(Exception):
-    def __init__(self, code: ApiErrorCode) -> None:
+    def __init__(self, code: ApiErrorCode, message: str | None = None) -> None:
         self.code = code
-        super().__init__(ERRORS[code].message)
+        self.message = message or ERRORS[code].message
+        super().__init__(self.message)
 
 
-def error_body(code: ErrorCode | ApiErrorCode) -> dict[str, str]:
-    return {"code": code, "message": ERRORS[code].message}
+class FileTooLargeError(ApiError):
+    def __init__(self, max_bytes: int) -> None:
+        super().__init__(ApiErrorCode.FILE_TOO_LARGE, _file_too_large_message(max_bytes))
+
+
+def error_body(code: ErrorCode | ApiErrorCode, message: str | None = None) -> dict[str, str]:
+    return {"code": code, "message": message or ERRORS[code].message}

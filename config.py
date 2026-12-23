@@ -37,6 +37,16 @@ class DetectionConfig(_PositiveSettings):
 
 
 @dataclass(frozen=True)
+class BaselineConfig(_PositiveSettings):
+    diff_min_delta: float = 0.3
+    ssim_loss_min_delta: float = 0.005
+    farneback_min_delta: float = 0.02
+    raft_small_min_delta: float = 0.05
+    freeze_max_diff: float = 0.15
+    freeze_min_ssim: float = 0.999
+
+
+@dataclass(frozen=True)
 class JobConfig(_PositiveSettings):
     cancel_notice_s: float = 2
     cancel_grace_s: float = 5
@@ -67,4 +77,5 @@ class JobConfig(_PositiveSettings):
 
 
 DEFAULT_CONFIG = DetectionConfig()
+DEFAULT_BASELINE_CONFIG = BaselineConfig()
 DEFAULT_JOB_CONFIG = JobConfig()

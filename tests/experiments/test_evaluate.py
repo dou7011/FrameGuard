@@ -10,11 +10,18 @@ import pytest
 from config import DetectionConfig
 from detectors.analyzer import AnalysisResult
 from detectors.errors import ERROR_MESSAGES, ErrorCode, VideoError
-from detectors.flow import ModelNotReadyError, is_raft_cache_ready
-from experiments import evaluate, measurement
+from detectors.flow import ModelNotReadyError
+from experiments import evaluate, measurement, tuning
 from experiments.environment import Hardware
 from experiments.evaluate import EvaluationError, evaluate_dataset, main
-from experiments.pipelines import FIXED_SETTINGS, Condition, Pipeline, Settings
+from experiments.pipelines import (
+    FIXED_SETTINGS,
+    FREEZE_SCALES,
+    Condition,
+    Pipeline,
+    Settings,
+    reset_thresholds,
+)
 from experiments.splits import Split
 from tests.experiments.scenes import Scene
 from tests.video_factory import paint_textured_walker, write_video
@@ -264,7 +271,7 @@ def test_missing_video_is_a_failure(dataset: FakeDataset) -> None:
     assert [failure["file"] for failure in metrics["failures"]] == [missing]
 
 
-def test_timing_lists_both_flows_hardware_and_resolution(dataset: FakeDataset) -> None:
+def test_timing_lists_both_flows_hardware_and_versions(dataset: FakeDataset) -> None:
     dataset.add("normal")
 
     dataset.run()
@@ -357,10 +364,10 @@ def test_tuning_report_is_written_only_for_the_tuning_split(dataset: FakeDataset
     dataset.run("tune", Split.TUNE)
     dataset.run("test", Split.TEST)
 
-    tuning = dataset.load("tune", "tuning.json")
-    assert {"selected", "trials"} <= tuning.keys()
-    assert "raft_small_min_delta" in tuning["selected"]["detection"]
-    assert tuning["selected"]["freeze_baseline_limits"].keys() == {"freeze_diff", "freeze_ssim"}
+    report = dataset.load("tune", "tuning.json")
+    assert {"selected", "trials"} <= report.keys()
+    assert "raft_small_min_delta" in report["selected"]["detection"]
+    assert report["selected"]["freeze_baseline_limits"].keys() == {"freeze_diff", "freeze_ssim"}
     assert not (dataset.root / "test" / "tuning.json").exists()
     assert dataset.load("test", "metrics.json")["settings"]["detection"]["raft_small_min_delta"]
 
@@ -372,10 +379,10 @@ def test_tuning_without_any_analyzed_video_selects_nothing(
 
     dataset.run(split=Split.TUNE)
 
-    tuning = dataset.load("out", "tuning.json")
-    assert tuning["selected"] is None
-    assert tuning["trials"] == []
-    assert tuning["untuned_event_kinds"] == ["deletion", "freeze"]
+    report = dataset.load("out", "tuning.json")
+    assert report["selected"] is None
+    assert report["trials"] == []
+    assert report["untuned_event_kinds"] == ["deletion", "freeze"]
     assert "沒有成功分析的影片" in capsys.readouterr().err
 
 
@@ -387,14 +394,14 @@ def test_tuning_marks_event_kinds_without_samples_and_failed_videos(
 
     dataset.run(split=Split.TUNE)
 
-    tuning = dataset.load("out", "tuning.json")
-    assert tuning["selected"]
-    assert (tuning["analyzed_count"], tuning["failed_count"]) == (1, 1)
-    assert tuning["untuned_event_kinds"] == ["freeze"]
+    report = dataset.load("out", "tuning.json")
+    assert report["selected"]
+    assert (report["analyzed_count"], report["failed_count"]) == (1, 1)
+    assert report["untuned_event_kinds"] == ["freeze"]
     messages = capsys.readouterr().err
-    assert all(message in messages for message in tuning["warnings"])
-    assert any("凍結" in message for message in tuning["warnings"])
-    assert any("1 部" in message for message in tuning["warnings"])
+    assert all(message in messages for message in report["warnings"])
+    assert any("凍結" in message for message in report["warnings"])
+    assert any("1 部" in message for message in report["warnings"])
 
 
 def test_complete_tuning_has_no_warnings_and_shows_progress(
@@ -405,9 +412,9 @@ def test_complete_tuning_has_no_warnings_and_shows_progress(
 
     dataset.run(split=Split.TUNE)
 
-    tuning = dataset.load("out", "tuning.json")
-    total = len(tuning["trials"])
-    assert (tuning["warnings"], tuning["untuned_event_kinds"]) == ([], [])
+    report = dataset.load("out", "tuning.json")
+    total = len(report["trials"])
+    assert (report["warnings"], report["untuned_event_kinds"]) == ([], [])
     messages = capsys.readouterr().err
     assert "開始調參" in messages
     assert f"調參 {total}/{total}" in messages
@@ -458,6 +465,52 @@ def test_test_split_rejects_thresholds_that_were_not_selected_by_tuning(
         tuned_dataset.run("test", settings=changed, tuning="tune")
 
     assert tuned_dataset.analyzed == []
+
+
+def test_test_split_rejects_tuning_made_with_other_rules(
+    tuned_dataset: FakeDataset, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    settings = tuned_settings(tuned_dataset)
+    monkeypatch.setattr(tuning, "hash_rules", lambda: "changed")
+
+    with pytest.raises(EvaluationError, match="規則"):
+        tuned_dataset.run("test", settings=settings, tuning="tune")
+
+    assert tuned_dataset.analyzed == []
+
+
+def test_rules_version_covers_detection_and_scoring_but_not_the_adopted_thresholds() -> None:
+    assert {
+        "detectors/events.py",
+        "detectors/flow.py",
+        "experiments/pipelines.py",
+        "experiments/scoring.py",
+    } <= set(tuning.RULE_FILES)
+    assert "config.py" not in tuning.RULE_FILES
+    assert all((tuning.PROJECT_FOLDER / name).is_file() for name in tuning.RULE_FILES)
+
+
+def test_tuning_warns_when_a_threshold_sits_at_the_edge_of_the_search_range(
+    dataset: FakeDataset, capsys: pytest.CaptureFixture[str]
+) -> None:
+    top = (
+        reset_thresholds(FIXED_SETTINGS).freeze_baseline_limits[Pipeline.FREEZE_DIFF]
+        * (FREEZE_SCALES[-1])
+    )
+    scene = Scene().freeze(50, 80)
+    for frame in range(51, 80):
+        scene.spike(frame, diff=top * 0.99)
+    dataset.add("deletion_15", split=Split.TUNE)
+    dataset.add("freeze_15", scene, split=Split.TUNE)
+
+    dataset.run(split=Split.TUNE)
+
+    document = dataset.load("out", "tuning.json")
+    edges = {(edge["pipeline"], edge["name"]) for edge in document["edge_thresholds"]}
+    assert ("freeze_diff", "limit") in edges
+    warnings = [message for message in document["warnings"] if "搜尋範圍邊緣" in message]
+    assert len(warnings) == len(document["edge_thresholds"])
+    assert all(message in capsys.readouterr().err for message in warnings[:1])
 
 
 def test_test_split_rejects_tuning_from_another_dataset(tuned_dataset: FakeDataset) -> None:
@@ -570,9 +623,8 @@ def test_missing_dataset_exits_with_a_chinese_message(
 
 
 @pytest.mark.real_raft
+@pytest.mark.usefixtures("raft_weights")
 def test_real_analysis_gives_identical_metrics_twice(tmp_path: Path) -> None:
-    if not is_raft_cache_ready():
-        pytest.skip("RAFT Small 權重尚未準備")
     dataset = tmp_path / "data"
     (dataset / "videos").mkdir(parents=True)
     path = write_video(

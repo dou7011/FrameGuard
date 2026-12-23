@@ -284,6 +284,92 @@ test("分析中不接受其他影片", async (context) => {
 	assert.match(byId("video-info").textContent, /a\.mp4/);
 });
 
+test("分析完成後清除分析中的提示", async (context) => {
+	const { server, byId, open, start, drop } = await openPage(context);
+	await open(makeFile("a.mp4"));
+	await start();
+	drop(makeFile("b.mp4"));
+
+	await server.finish(RESULT);
+
+	assert.equal(byId("summary").isShown, true);
+	assert.equal(byId("alert").textContent, "");
+});
+
+test("分析中顯示已完成影格組與進度條", async (context) => {
+	const { server, byId, open, start } = await openPage(context);
+	await open(makeFile("a.mp4"));
+	await start();
+
+	await server.send(PROGRESS);
+
+	assert.equal(byId("stage").textContent, "逐幀分析中");
+	assert.match(byId("progress-facts").textContent, /已完成影格組3／16/);
+	assert.equal(byId("upload-progress").value, 1);
+	assert.equal(byId("analysis-progress").value, 3 / 16);
+	assert.match(byId("video-info").textContent, /17 幀/);
+});
+
+test("按跳轉後影片停在事件的影格並顯示對照", async (context) => {
+	const { byId, video, showResult } = await openPage(context);
+	await showResult((data) => {
+		data.methods.farneback.deletion_events = [DELETION];
+	});
+
+	byId("events-body").findAll("button")[0].click();
+
+	assert.ok(video.currentTime >= 5 / 30 && video.currentTime < 6 / 30);
+	assert.match(byId("position").textContent, /第 5 幀/);
+	assert.match(byId("comparison-event").textContent, /疑似刪幀/);
+	const [playhead] = byId("charts-body")
+		.findAll("div")
+		.filter(({ className }) => className === "playhead");
+	assert.equal(playhead.style.left, `${(5 / 30) * 10}px`);
+	await settle();
+});
+
+test("點擊曲線後影片停在最近的影格", async (context) => {
+	const { byId, video, showResult } = await openPage(context);
+	await showResult();
+	const [chart] = ChartDouble.created;
+
+	chart.config.options.onClick({ x: (7.2 / 30) * 10 }, [], chart);
+
+	assert.ok(video.currentTime >= 7 / 30 && video.currentTime < 8 / 30);
+	assert.match(byId("position").textContent, /第 7 幀/);
+});
+
+for (const [method, mark] of [
+	["farneback", "F"],
+	["raft_small", "R"],
+]) {
+	test(`曲線標出 ${method} 檢出的刪幀與凍結區間`, async (context) => {
+		const { showResult } = await openPage(context);
+		await showResult((data) => {
+			data.methods[method].deletion_events = [DELETION];
+			data.shared.freeze_events = [
+				{
+					...DELETION,
+					kind: "freeze",
+					start_frame: 9,
+					end_frame_exclusive: 12,
+					start_s: 9 / 30,
+					end_s: 12 / 30,
+				},
+			];
+		});
+
+		const { texts, lines, fills } = ChartDouble.created[0].draw();
+
+		assert.deepEqual(
+			texts.map(({ text }) => text),
+			[mark],
+		);
+		assert.equal(lines[0].from.x, (5 / 30) * 10);
+		assert.equal(fills[0].left, (9 / 30) * 10);
+	});
+}
+
 test("顯示結果時發生例外仍可重新操作", async (context) => {
 	const logged = context.mock.method(console, "error", () => {});
 	const { byId, open, start, server } = await openPage(context);

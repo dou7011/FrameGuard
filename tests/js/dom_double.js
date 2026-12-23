@@ -8,7 +8,6 @@ const ATTRIBUTES = /([\w-]+)(?:="([^"]*)")?/g;
 
 export class ElementDouble extends EventTarget {
 	#text = "";
-	#isDisabled = false;
 
 	constructor(tag, page = null) {
 		super();
@@ -25,15 +24,8 @@ export class ElementDouble extends EventTarget {
 			remove: (name) => this.classes.delete(name),
 		};
 		this.hidden = false;
+		this.disabled = false;
 		this.value = "";
-	}
-
-	get disabled() {
-		return this.#isDisabled;
-	}
-
-	set disabled(value) {
-		this.#isDisabled = value;
 	}
 
 	get textContent() {
@@ -214,6 +206,54 @@ export function readStyleVariables() {
 	);
 }
 
+class ContextDouble {
+	fills = [];
+	clips = [];
+	lines = [];
+	texts = [];
+	#start = null;
+	#area = null;
+
+	save() {}
+
+	restore() {}
+
+	beginPath() {
+		this.#start = null;
+		this.#area = null;
+	}
+
+	rect(left, top, width, height) {
+		this.#area = { left, top, width, height };
+	}
+
+	clip() {
+		this.clips.push(this.#area);
+	}
+
+	moveTo(x, y) {
+		this.#start = { x, y };
+	}
+
+	lineTo(x, y) {
+		this.lines.push({ from: this.#start, to: { x, y } });
+	}
+
+	stroke() {}
+
+	fillRect(left, top, width, height) {
+		this.fills.push({ left, top, width, height, color: this.fillStyle });
+	}
+
+	measureText(text) {
+		return { width: text.length * 8 };
+	}
+
+	fillText(text, x) {
+		this.texts.push({ text, x });
+	}
+}
+
 export class ChartDouble {
 	static created = [];
 
@@ -221,6 +261,7 @@ export class ChartDouble {
 		this.canvas = canvas;
 		this.config = config;
 		this.isDestroyed = false;
+		this.ctx = new ContextDouble();
 		this.chartArea = { top: 0, bottom: 100 };
 		this.scales = {
 			x: {
@@ -229,6 +270,19 @@ export class ChartDouble {
 			},
 		};
 		ChartDouble.created.push(this);
+	}
+
+	draw() {
+		for (const hook of [
+			"beforeDatasetsDraw",
+			"afterDatasetsDraw",
+			"afterDraw",
+		]) {
+			for (const plugin of this.config.plugins) {
+				plugin[hook]?.(this);
+			}
+		}
+		return this.ctx;
 	}
 
 	destroy() {

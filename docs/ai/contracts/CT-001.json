@@ -1,7 +1,7 @@
 {
   "id": "CT-001",
   "version": "V2",
-  "consumer": "前端 NDJSON 解析與狀態判定（static/js/ndjson.js）",
+  "consumer": "前端 NDJSON 解析與狀態判定（static/js/responses.js、ndjson.js、validation.js）",
   "provider": "Flask 本機任務 API（app.py）",
   "compatibility": "允許新增欄位，消費端忽略不認得的欄位；移除或改名必填欄位、改變列舉值、錯誤 code 或 code 對應的 HTTP 狀態為破壞性變更，需 CR；消費端遇到不認得的錯誤 code 仍視為失敗並顯示 message",
   "conventions": [

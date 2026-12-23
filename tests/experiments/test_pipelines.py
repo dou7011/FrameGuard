@@ -7,13 +7,17 @@ from detectors.events import DetectionResult, EventKind, Method, Status, detect_
 from experiments import pipelines
 from experiments.measurement import MeasuredVideo
 from experiments.pipelines import (
+    DELTA_SCALES,
     FIXED_SETTINGS,
     FREEZE_PIPELINES,
+    FREEZE_SCALES,
     Condition,
+    EdgeThreshold,
     LabeledVideo,
     Pipeline,
     Settings,
     detect,
+    reset_thresholds,
     tune,
 )
 from experiments.scoring import Span
@@ -308,7 +312,85 @@ def tied_videos() -> list[LabeledVideo]:
 
 
 def test_tuning_keeps_initial_values_when_candidates_tie(tied_videos: list[LabeledVideo]) -> None:
-    assert tune(tied_videos, FIXED_SETTINGS).settings == FIXED_SETTINGS
+    result = tune(tied_videos, FIXED_SETTINGS)
+
+    assert result.settings == reset_thresholds(FIXED_SETTINGS)
+    assert result.edge_thresholds == ()
+
+
+def test_tuning_again_after_adopting_the_result_selects_the_same_thresholds() -> None:
+    noise = 1.0 + FIXED_SETTINGS.detection.raft_small_min_delta * 1.2
+    scene = freeze_with_change(diff=DEFAULT_CONFIG.freeze_max_diff * 1.2)
+    videos = [
+        deletion_at(SPIKE_FRAME, Scene().spike(30, raft_small=noise).jump(SPIKE_FRAME)),
+        LabeledVideo(scene.measured(), {EventKind.FREEZE: [(50, 80)]}),
+    ]
+
+    first = tune(videos, FIXED_SETTINGS)
+    second = tune(videos, first.settings)
+
+    assert first.settings != reset_thresholds(FIXED_SETTINGS)
+    assert second == first
+
+
+def test_tuning_keeps_settings_that_are_not_searched() -> None:
+    detection = replace(DEFAULT_CONFIG, freeze_residue_max_pairs=2)
+
+    tuned = tune([], replace(FIXED_SETTINGS, detection=detection)).settings
+
+    assert tuned.detection.freeze_residue_max_pairs == 2
+
+
+@pytest.mark.parametrize("scales", [DELTA_SCALES, FREEZE_SCALES])
+def test_search_range_extends_both_ways_from_the_initial_value(scales: tuple[float, ...]) -> None:
+    assert list(scales) == sorted(scales)
+    assert scales[0] <= 1 / 8
+    assert scales[-1] >= 4
+
+
+def test_freeze_candidates_never_exceed_the_residue_limits() -> None:
+    trials = tune([], FIXED_SETTINGS).trials
+    candidates = [trial["thresholds"] for trial in trials if trial["pipeline"] == Pipeline.FREEZE]
+
+    assert max(item["freeze_max_diff"] for item in candidates) < (
+        DEFAULT_CONFIG.freeze_residue_max_diff
+    )
+    assert min(item["freeze_min_ssim"] for item in candidates) > (
+        DEFAULT_CONFIG.freeze_residue_min_ssim
+    )
+
+
+def test_threshold_selected_at_the_top_of_the_search_range_is_reported() -> None:
+    top = (
+        reset_thresholds(FIXED_SETTINGS).freeze_baseline_limits[Pipeline.FREEZE_DIFF]
+        * (FREEZE_SCALES[-1])
+    )
+    video = LabeledVideo(
+        freeze_with_change(diff=top * 0.99).measured(), {EventKind.FREEZE: [(50, 80)]}
+    )
+
+    result = tune([video], FIXED_SETTINGS)
+
+    assert EdgeThreshold(Pipeline.FREEZE_DIFF, "limit", pytest.approx(top)) in (
+        result.edge_thresholds
+    )
+
+
+def test_threshold_selected_at_the_bottom_of_the_search_range_is_reported() -> None:
+    initial = reset_thresholds(FIXED_SETTINGS).freeze_baseline_limits[Pipeline.FREEZE_DIFF]
+    bottom, next_limit = (initial * scale for scale in FREEZE_SCALES[:2])
+    frozen = Scene().freeze(50, 80)
+    slow = freeze_with_change(diff=(bottom + next_limit) / 2)
+    videos = [
+        LabeledVideo(frozen.measured(), {EventKind.FREEZE: [(50, 80)]}),
+        LabeledVideo(slow.measured(), {EventKind.FREEZE: []}),
+    ]
+
+    result = tune(videos, FIXED_SETTINGS)
+
+    assert EdgeThreshold(Pipeline.FREEZE_DIFF, "limit", pytest.approx(bottom)) in (
+        result.edge_thresholds
+    )
 
 
 def test_tuning_does_not_repeat_the_full_detection(
@@ -368,6 +450,16 @@ def test_tuning_reports_progress_up_to_the_real_number_of_trials() -> None:
 
     total = len(result.trials)
     assert reported == [(completed, total) for completed in range(1, total + 1)]
+
+
+def test_initial_thresholds_do_not_follow_the_adopted_values() -> None:
+    adopted = replace(
+        FIXED_SETTINGS,
+        detection=replace(DEFAULT_CONFIG, diff_min_delta=9.0, freeze_min_ssim=0.5),
+        baseline_min_deltas=dict.fromkeys(FIXED_SETTINGS.baseline_min_deltas, 9.0),
+    )
+
+    assert reset_thresholds(adopted) == reset_thresholds(FIXED_SETTINGS)
 
 
 def test_fixed_settings_share_the_product_configuration() -> None:

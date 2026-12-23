@@ -1,7 +1,6 @@
 import json
 import math
 import re
-import shutil
 from collections.abc import Callable
 from pathlib import Path
 
@@ -277,13 +276,10 @@ def test_repeated_upload_is_rejected_and_cancellation_ends_as_documented(
 def test_failed_cleanup_is_reported_instead_of_cancelled(
     make_api: MakeApi, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def refuse(*arguments: object, **options: object) -> None:
-        raise PermissionError
-
     api = make_api(config=JobConfig(cleanup_attempts=1))
     job_id = api.reserve()
     with monkeypatch.context() as patch:
-        patch.setattr(shutil, "rmtree", refuse)
+        doubles.block_removal(patch)
         check_http_error(api.upload(job_id, b"x"))
 
     check_case("清理失敗", send(api, "清理失敗", job_id))
@@ -299,7 +295,7 @@ def test_renamed_result_field_is_caught(make_api: MakeApi, video: bytes) -> None
 
 
 def test_wrapped_error_is_caught(make_api: MakeApi, monkeypatch: pytest.MonkeyPatch) -> None:
-    def wrap(code: str) -> tuple[dict[str, object], int]:
+    def wrap(code: str, *details: object) -> tuple[dict[str, object], int]:
         documented = CASES[WRAPPED_ERROR_CASE]["response"]
         return documented["body"], documented["status"]
 

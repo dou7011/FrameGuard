@@ -1,5 +1,5 @@
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from itertools import groupby
@@ -131,7 +131,7 @@ class DetectionResult:
 
 
 DELETION_REASON = "位移與結構變化同時超過局部門檻。"
-BOUNDARY_REASON = "與疑似凍結的起點或恢復點重合，只註記為凍結邊界，不列為刪幀。"
+BOUNDARY_REASON = "位於疑似凍結的起點、恢復點或兩者之間，只註記為凍結邊界，不列為刪幀。"
 FREEZE_REASON = "連續 {count} 幀高度相似，且前後可見活動。"
 FREEZE_AFTER_ACTIVITY_REASON = "連續 {count} 幀高度相似，僅之前可見活動，之後的證據不足。"
 FREEZE_BEFORE_ACTIVITY_REASON = "連續 {count} 幀高度相似，僅之後可見活動，之前的證據不足。"
@@ -415,20 +415,24 @@ def _strongest_per_group(
     return [max(group, key=lambda pair: scores[pair]) for group in groups]
 
 
+def frames_within(spans: Iterable[tuple[int, int]]) -> set[int]:
+    return {frame for start, end in spans for frame in range(start, end + 1)}
+
+
 def _split_deletion_pairs(
-    ssim_loss: Baseline, motion: Baseline, boundary_frames: set[int], config: DetectionConfig
+    ssim_loss: Baseline, motion: Baseline, freeze_frames: set[int], config: DetectionConfig
 ) -> tuple[list[int], list[int]]:
     candidates = np.flatnonzero(ssim_loss.is_spike & motion.is_spike).tolist()
-    boundaries = [pair for pair in candidates if pair + 1 in boundary_frames]
-    others = [pair for pair in candidates if pair + 1 not in boundary_frames]
+    boundaries = [pair for pair in candidates if pair + 1 in freeze_frames]
+    others = [pair for pair in candidates if pair + 1 not in freeze_frames]
     scores = np.minimum(ssim_loss.scores, motion.scores)
     return _strongest_per_group(others, scores, config.merge_distance_frames), boundaries
 
 
 def find_deletion_frames(
-    ssim_loss: Baseline, motion: Baseline, boundary_frames: set[int], config: DetectionConfig
+    ssim_loss: Baseline, motion: Baseline, freeze_frames: set[int], config: DetectionConfig
 ) -> tuple[int, ...]:
-    strongest, _ = _split_deletion_pairs(ssim_loss, motion, boundary_frames, config)
+    strongest, _ = _split_deletion_pairs(ssim_loss, motion, freeze_frames, config)
     return tuple(pair + 1 for pair in strongest)
 
 
@@ -436,7 +440,7 @@ def _detect_deletions(
     diff: Baseline,
     ssim_loss: Baseline,
     motion: Baseline,
-    boundary_frames: set[int],
+    freeze_frames: set[int],
     timeline: _Timeline,
     config: DetectionConfig,
 ) -> MethodDetection:
@@ -455,7 +459,7 @@ def _detect_deletions(
             reason=reason,
         )
 
-    strongest, boundaries = _split_deletion_pairs(ssim_loss, motion, boundary_frames, config)
+    strongest, boundaries = _split_deletion_pairs(ssim_loss, motion, freeze_frames, config)
     return MethodDetection(
         motion_thresholds=_to_thresholds(motion),
         deletion_events=tuple(to_event(pair, DELETION_REASON) for pair in strongest),
@@ -466,14 +470,12 @@ def _detect_deletions(
 def find_spike_frames(
     values: Sequence[float],
     min_delta: float,
-    boundary_frames: set[int],
+    freeze_frames: set[int],
     config: DetectionConfig,
 ) -> tuple[int, ...]:
     baseline = build_baseline(np.array(values, dtype=float), min_delta, config)
     spikes = [
-        pair
-        for pair in np.flatnonzero(baseline.is_spike).tolist()
-        if pair + 1 not in boundary_frames
+        pair for pair in np.flatnonzero(baseline.is_spike).tolist() if pair + 1 not in freeze_frames
     ]
     strongest = _strongest_per_group(spikes, baseline.scores, config.merge_distance_frames)
     return tuple(pair + 1 for pair in strongest)
@@ -516,12 +518,10 @@ def detect_events(
         for pairs in _runs(has_no_baseline)
     ]
 
-    boundary_frames = {
-        frame for item in freezes for frame in (item.start_frame, item.end_frame_exclusive)
-    }
+    freeze_frames = frames_within((item.start_frame, item.end_frame_exclusive) for item in freezes)
     methods = {
         method: _detect_deletions(
-            baselines.diff, baselines.ssim_loss, motion, boundary_frames, timeline, config
+            baselines.diff, baselines.ssim_loss, motion, freeze_frames, timeline, config
         )
         for method, motion in baselines.motions.items()
     }

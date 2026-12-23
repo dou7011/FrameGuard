@@ -5,6 +5,7 @@ import {
 	describeDevice,
 	describeFeature,
 	describeJoint,
+	describeMethod,
 	describeOperator,
 	describePosition,
 	describeStatus,
@@ -14,12 +15,11 @@ import {
 	formatRate,
 	formatSeconds,
 	KIND_TEXT,
-	METHOD_TEXT,
 } from "./labels.js";
 
 function describeMethods({ methods }) {
 	return methods.length > 0
-		? methods.map((method) => METHOD_TEXT[method]).join("、")
+		? methods.map(describeMethod).join("、")
 		: "兩種方法共用";
 }
 
@@ -173,7 +173,7 @@ export function renderMethods({ methods }) {
 		return create(
 			"article",
 			{ className: `panel method-${name}` },
-			create("h3", {}, METHOD_TEXT[name]),
+			create("h3", {}, describeMethod(name)),
 			facts,
 			method.deletion_events.length > 0
 				? createDeletionFindings(method.deletion_events)

@@ -45,10 +45,10 @@ git clone https://github.com/dou7011/FrameGuard.git
 cd FrameGuard
 ```
 
-- [ ] 確認版本正確，下面的指令應顯示 `True`：
+- [ ] 確認版本正確，下面的指令應顯示 `True`；顯示 `False` 代表是舊版，先執行 `git pull`：
 
 ```powershell
-Test-Path experiments\environment.py
+Test-Path experiments\tuning.py
 ```
 
 - [ ] 安裝套件、CUDA 版 PyTorch 與 RAFT 權重：
@@ -105,11 +105,14 @@ RTX 50 系列必須使用上面的 `cu128` 版，較舊的 CUDA 版不支援。
 .venv\Scripts\python -m experiments.evaluate --dataset datasets\generated --split tune --output experiments\output\tune
 ```
 
-- [ ] 前幾部跑完後，用「累計秒數 ÷ 已完成部數 × 總部數」推算總時間。
+- [ ] 前幾部跑完後，用「累計秒數 ÷ 已完成部數 × 總部數」推算總時間。中斷後重跑時，已完成的影片幾乎不花時間，要改用這次新分析的部數計算。
+- [ ] 出現「顯示卡失敗，已改用 CPU」時，先關閉其他使用顯示卡的程式，再用同一條指令重跑；只有那些影片會重新量測。
 - [ ] 可以中斷；用同一條指令重跑會接續，不會從頭開始。
-- [ ] 影片都分析完後會顯示「開始調參」與進度，影片多時需要幾分鐘，不要關閉。
+- [ ] 影片都分析完後會顯示「開始調參」與進度，通常幾秒到幾分鐘，不要關閉。
 - [ ] 出現「注意：」開頭的訊息時，把內容一起告訴 AI，先不要跑測試組。
-- [ ] 跑完後告訴 AI「調參跑完了」，由 AI 依 `experiments\output\tune\tuning.json` 把門檻寫入設定並記錄理由。
+- [ ] 訊息提到「搜尋範圍邊緣」時，代表更好的門檻可能在範圍外；由 AI 擴大範圍後，用同一條指令重跑，影片不必重新分析。
+- [ ] 跑完後告訴 AI「調參跑完了」，由 AI 依 `experiments\output\tune\tuning.json` 把門檻寫入 `config.py` 並記錄理由。AI 不在這台電腦時，把 `tuning.json` 傳給 AI；門檻提交後，在這台電腦執行 `git pull`。
+- [ ] 門檻寫入後可以重跑調參確認，選出的門檻應該相同。
 
 **門檻寫入設定前，不要跑測試組，也不要依測試結果回頭改門檻**，否則測試結果就不客觀。
 
@@ -121,7 +124,7 @@ RTX 50 系列必須使用上面的 `cu128` 版，較舊的 CUDA 版不支援。
 .venv\Scripts\python -m experiments.evaluate --dataset datasets\generated --split test --output experiments\output\test --tuning experiments\output\tune\tuning.json
 ```
 
-- [ ] 顯示「目前的門檻與調參結果不一致」或「不同的資料集」時先停下，把訊息告訴 AI；程式會在分析影片前就停止，不會浪費時間。
+- [ ] 顯示「目前的門檻與調參結果不一致」、「不同的資料集」或「判定規則或計分程式已變更」時先停下，把訊息告訴 AI；程式會在分析影片前就停止，不會浪費時間。
 - [ ] 告訴 AI「測試組跑完了」，由 AI 整理比較表、檢查失敗清單，並重跑完整品質關卡。
 
 跑的時候不要同時執行其他吃效能的程式，耗時數據才準。
@@ -132,7 +135,7 @@ RTX 50 系列必須使用上面的 `cu128` 版，較舊的 CUDA 版不支援。
 
 | 檔案 | 看什麼 | 結果 |
 | --- | --- | --- |
-| `metrics.csv` | `condition` 為 `main` 的列是主結果：四個刪幀單特徵基準、兩組主規則，以及凍結的三組（`freeze_diff`、`freeze_ssim`、`freeze`）都有各自的 TP、FP、FN、Precision、Recall、F1 | |
+| `metrics.csv` | `condition` 為 `main` 的列是主結果：四個刪幀單特徵基準（`diff`、`ssim`、`farneback`、`raft_small`）、兩組主規則（`farneback_ssim`、`raft_small_ssim`，就是網頁顯示的兩種方法），以及凍結的三組（`freeze_diff`、`freeze_ssim`、`freeze`）都有各自的 TP、FP、FN、Precision、Recall、F1 | |
 | `metrics.csv` 的補充結果 | `unsuppressed_boundaries` 是刪幀六組未排除凍結邊界的結果，誤報通常較多；`min_half_second` 是凍結三組只計至少 0.5 秒的結果。兩者用來對照，不取代主結果。60 FPS 影片的 15 幀凍結只有 0.25 秒，在 `min_half_second` 一定算漏判，Recall 會因此偏低，不代表偵測變差 | |
 | `cases.csv` | 先篩選 `condition` 為 `main`，挑幾筆誤報與漏判，打開影片對照影格，確認紀錄屬實 | |
 | `timing.json` | `groups` 只有一組，`gpu` 是你的顯示卡型號，`device` 為 `cuda`，`is_cpu_fallback` 為 `false`；有兩種光流的耗時與處理 FPS；`analysis_size` 是實際分析的小尺寸 | |

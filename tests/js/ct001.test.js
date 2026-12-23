@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { analyzeVideo, cancelJob, reserveJob } from "../../static/js/api.js";
-import { ClientErrorCode } from "../../static/js/ndjson.js";
+import { ClientErrorCode } from "../../static/js/outcomes.js";
 import { contract, findCase, toResponse } from "./contract.js";
 
 const JOB_ID = "job-1";

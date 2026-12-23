@@ -245,6 +245,7 @@ function describeFailure({ type, message, isCleanupConfirmed = true }) {
 
 function showOutcome(outcome) {
 	if (outcome.type === SessionOutcome.RESULT) {
+		clearAlert();
 		showReport(outcome.data);
 		return;
 	}

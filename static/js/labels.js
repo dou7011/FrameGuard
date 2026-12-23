@@ -35,10 +35,19 @@ export const STAGE_TEXT = Object.freeze({
 	[Stage.CLEANING]: "清理中",
 });
 
-export const METHOD_TEXT = Object.freeze({
-	[Method.FARNEBACK]: "Farneback＋SSIM",
-	[Method.RAFT_SMALL]: "RAFT Small＋SSIM",
+export const METHOD_NAMES = Object.freeze({
+	[Method.FARNEBACK]: "Farneback",
+	[Method.RAFT_SMALL]: "RAFT Small",
 });
+
+export const METHOD_MARKS = Object.freeze({
+	[Method.FARNEBACK]: "F",
+	[Method.RAFT_SMALL]: "R",
+});
+
+export function describeMethod(method) {
+	return `${METHOD_NAMES[method]}＋SSIM`;
+}
 
 export const KIND_TEXT = Object.freeze({
 	[EventKind.DELETION]: "疑似刪幀",

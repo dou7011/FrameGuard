@@ -1092,3 +1092,40 @@
 - 人工決定：授權合併、推送、刪除分支與提交本紀錄；未授權推送本紀錄；未人工簽收
 - 驗收依據：無新增
 - 交接：下一步是在評估用電腦更新 `main`，準備影片並依 `tests/manual/evaluation_checklist.md` 跑調參組
+
+## W0061 P08 修正全專案審查的發現
+
+- 時間與工作者：2026-12-23T17:26+08:00，Claude Code（全專案審查工作階段）
+- 開工確認：使用者於 2026-12-23 看過全專案審查結果後回覆「全部都直接幫我修復吧，修復完跟我報告修了那些東西」，核准 CR-007 與其餘修正
+- 任務與狀態：P08-T11、P08-T12、P08-T13 完成；P08 維持已阻塞
+- 規格確認：V1 沿用；R02、R03、R09 依 CR-007 修改
+- 影響階段：P01、P02、P04、P05、P06、P07、P08、P09
+- 異動規則：無
+- 規則待辦：無
+- 管理項目：CR-007
+- 變更與原因：凍結期間的刪幀候選只註記；調參改用固定起點、放寬範圍、警告邊緣門檻並核對規則版本，評估器拆出 `annotations.py`、`reports.py`、`tuning.py`，門檻集中到 `config.py`；修正光流錯誤類型、大小上限訊息、拒絕請求的日誌、權重核對、工具錯誤訊息與 `sync.py` 的輸出編碼；前端清除過期提示並把 `ndjson.js` 拆為四個檔案；重寫沒有測到真實行為的顯示卡回退測試，補上前端互動測試；移除 `tests/js/smoke.test.js`、`static/js/.gitkeep` 與未使用的樣式
+- 工作區：main;head=31bd3ef;working_tree=modified;python=3.11.9;torch=2.7.1+cpu;OMP_NUM_THREADS=2
+- 關卡結果：{"baseline":"main;head=31bd3ef;working_tree=modified;python=3.11.9;torch=2.7.1+cpu;OMP_NUM_THREADS=2","config":"023ae9ed69574de2e6e527d06fbfd5fe786072b2cdba6d22c61538b62cffde23","contracts":["CT-001"],"checks":[{"name":"Ruff lint","cwd":".","argv":["ruff","check","."],"exitCode":0},{"name":"Ruff format","cwd":".","argv":["ruff","format","--check","."],"exitCode":0},{"name":"Biome","cwd":".","argv":["npx","--yes","@biomejs/biome@2.3.10","check","static/js","tests/js"],"exitCode":0},{"name":"pytest","cwd":".","argv":["python","-m","pytest"],"exitCode":0},{"name":"CT-001 消費端","cwd":".","argv":["node","--test","tests/js/*.test.js"],"exitCode":0},{"name":"CT-001 提供端","cwd":".","argv":["python","-m","pytest","tests/contracts"],"exitCode":0}],"time":"2026-12-23T09:24:11.958057+00:00"}
+- 驗證：`quality.py` 六項檢查通過：Python 521 項（281.46 秒）、Node 226 項、提供端契約 26 項、Ruff、Ruff format、Biome；關卡後只改文件。另以內建 Chromium 分析一部 110 幀合成影片：分析中的提示在結果出現時清除，跳轉到 3 個事件與點擊曲線都定位正確，主控台沒有錯誤；`scripts.prepare_model`、`scripts.check_env` 實際執行成功。測試先行的紅燈：凍結期間的候選 3 項、量測重試與套件清單 2 項、光流錯誤類型 2 項、大小上限訊息 1 項、拒絕請求的日誌 1 項、前端提示 1 項；調參與規則版本的測試先寫，當時因尚無對應名稱而無法載入，不算有效紅燈。前端逐項改壞 11 處，測試都會失敗
+- 已知限制：沒有實拍影片、真實 NVIDIA 顯示卡、正式版 Chrome 與 Edge、macOS、Linux 的證據；這次沒有重跑 `pip-audit`，依賴版本不變；`d702334` 的提交訊息不符格式，因已推送而不改寫歷史
+- 人工決定：核准修正；未授權提交、推送與合併；未人工簽收
+- 驗收依據：P08-AC15、P08-AC16、P08-AC17、P08-AC18、P08-AC19
+- 交接：變更未提交；提交並推送後，評估用電腦要更新 `main`，再依 `tests/manual/evaluation_checklist.md` 跑調參組
+
+## W0062 P08 提交並推送全專案審查的修正
+
+- 時間與工作者：2026-12-23T17:29+08:00，Claude Code（全專案審查工作階段）
+- 開工確認：不涉及實作；使用者於 2026-12-23 要求 commit 與 push
+- 任務與狀態：P08 維持已阻塞，任務與驗收沒有變更
+- 規格確認：V1 沿用；需求正文、判定規則與驗收條件不變
+- 影響階段：P08
+- 異動規則：無
+- 規則待辦：無
+- 管理項目：無
+- 變更與原因：只更新交接文件；程式與 W0061 相同
+- 工作區：fix/p08-project-review;head=31bd3ef;working_tree=modified
+- 驗證：只改文件，程式的品質關卡沿用 W0061；文件一致性檢查通過
+- 已知限制：沒有實拍影片、真實 NVIDIA 顯示卡、正式版 Chrome 與 Edge 的證據
+- 人工決定：授權提交與推送；未授權合併至 `main`；未人工簽收
+- 驗收依據：無新增
+- 交接：W0061、W0062 位於 `fix/p08-project-review`；合併至 `main` 須另行授權，合併後評估用電腦更新 `main`，再依 `tests/manual/evaluation_checklist.md` 跑調參組

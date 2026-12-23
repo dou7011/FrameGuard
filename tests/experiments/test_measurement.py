@@ -11,12 +11,13 @@ from tests.experiments.scenes import Scene
 
 
 class CountingAnalyzer:
-    def __init__(self) -> None:
+    def __init__(self, device: str = "cpu") -> None:
         self.calls = 0
+        self.device = device
 
     def __call__(self, path: Path) -> AnalysisResult:
         self.calls += 1
-        return Scene().jump(60).analysis_result()
+        return Scene(device=self.device).jump(60).analysis_result()
 
 
 @pytest.fixture
@@ -64,10 +65,10 @@ def test_cached_video_keeps_the_hardware_that_measured_it(
 ) -> None:
     first_card, second_card = (Hardware("cpu", gpu, "system") for gpu in ("first", "second"))
     monkeypatch.setattr(measurement, "current_hardware", lambda: first_card)
-    MeasurementCache(tmp_path / "cache", CountingAnalyzer()).measure(video)
+    MeasurementCache(tmp_path / "cache", CountingAnalyzer("cuda")).measure(video)
     monkeypatch.setattr(measurement, "current_hardware", lambda: second_card)
 
-    measured = MeasurementCache(tmp_path / "cache", CountingAnalyzer()).measure(video)
+    measured = MeasurementCache(tmp_path / "cache", CountingAnalyzer("cuda")).measure(video)
 
     assert measured.hardware == first_card
 
@@ -82,6 +83,30 @@ def test_cpu_result_on_a_machine_with_a_card_is_a_fallback(
     monkeypatch.setattr(measurement, "current_hardware", lambda: Hardware("cpu", gpu, "system"))
 
     assert Scene(device=device).measured().is_cpu_fallback == is_fallback
+
+
+@pytest.mark.parametrize(("current_gpu", "calls"), [("card", 2), (None, 1)])
+def test_cpu_fallback_is_measured_again_only_when_a_card_is_available(
+    tmp_path: Path,
+    video: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    current_gpu: str | None,
+    calls: int,
+) -> None:
+    analyze = CountingAnalyzer()
+    monkeypatch.setattr(measurement, "current_hardware", lambda: Hardware("cpu", "card", "system"))
+    MeasurementCache(tmp_path / "cache", analyze).measure(video)
+    monkeypatch.setattr(
+        measurement, "current_hardware", lambda: Hardware("cpu", current_gpu, "system")
+    )
+
+    MeasurementCache(tmp_path / "cache", analyze).measure(video)
+
+    assert analyze.calls == calls
+
+
+def test_every_package_that_computes_features_is_part_of_the_cache_version() -> None:
+    assert measurement.package_versions().keys() >= {"scikit-image", "opencv-python-headless"}
 
 
 def test_interrupted_cache_file_is_measured_again(tmp_path: Path, video: Path) -> None:

@@ -9,10 +9,18 @@ from pathlib import Path
 import detectors
 from detectors.analyzer import AnalysisResult
 from detectors.events import FeatureSeries, Method
+from detectors.flow import Device
 from experiments.environment import Hardware, current_hardware
 from experiments.files import hash_file
 
-MEASUREMENT_PACKAGES = ("av", "numpy", "opencv-python-headless", "torch", "torchvision")
+MEASUREMENT_PACKAGES = (
+    "av",
+    "numpy",
+    "opencv-python-headless",
+    "scikit-image",
+    "torch",
+    "torchvision",
+)
 MEASUREMENT_MODULES = ("analyzer.py", "features.py", "flow.py", "limits.py", "mp4.py", "video.py")
 
 
@@ -28,12 +36,12 @@ class MeasuredVideo:
     motions: Mapping[Method, Sequence[float]]
     flow_elapsed_s: Mapping[Method, float]
     total_analysis_s: float
-    device: str
+    device: Device
     hardware: Hardware
 
     @property
     def is_cpu_fallback(self) -> bool:
-        return self.hardware.gpu is not None and self.device == "cpu"
+        return self.hardware.gpu is not None and self.device == Device.CPU
 
     @property
     def features(self) -> FeatureSeries:
@@ -63,7 +71,9 @@ class MeasuredVideo:
             for name in ("motions", "flow_elapsed_s")
         }
         hardware = Hardware(**document["hardware"])
-        return cls(**{**document, **by_method, "hardware": hardware})
+        return cls(
+            **{**document, **by_method, "hardware": hardware, "device": Device(document["device"])}
+        )
 
 
 def package_versions() -> dict[str, str]:
@@ -89,11 +99,15 @@ class MeasurementCache:
     def measure(self, path: Path) -> MeasuredVideo:
         cached_path = self.folder / f"{self._key(path)}.json"
         cached = self._load(cached_path)
-        if cached:
+        if cached and not self._can_retry_on_card(cached):
             return cached
         measured = MeasuredVideo.from_result(self.analyze(path))
         self._save(cached_path, measured)
         return measured
+
+    @staticmethod
+    def _can_retry_on_card(measured: MeasuredVideo) -> bool:
+        return measured.is_cpu_fallback and current_hardware().gpu is not None
 
     def _key(self, path: Path) -> str:
         return hashlib.sha256(f"{hash_file(path)}:{measurement_version()}".encode()).hexdigest()

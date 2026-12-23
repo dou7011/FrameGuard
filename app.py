@@ -13,11 +13,11 @@ from urllib.parse import urlsplit
 from flask import Blueprint, Flask, Response, g, jsonify, render_template, request
 from werkzeug.exceptions import ClientDisconnected, HTTPException, MethodNotAllowed, NotFound
 
-from api_errors import ERRORS, ApiError, ApiErrorCode, error_body
+from api_errors import ERRORS, ApiError, ApiErrorCode, FileTooLargeError, error_body
 from config import BYTES_PER_MIB, PORT_CHECK_TIMEOUT_S, SERVER_HOST, SERVER_PORT
 from detectors.console import use_utf8_output
 from detectors.errors import ErrorCode, VideoError
-from detectors.flow import choose_device, is_raft_cache_ready
+from detectors.flow import Device, choose_device, is_raft_cache_ready
 from detectors.limits import MAX_DURATION_S, MIN_FRAME_COUNT
 from jobs import JobManager, JobState, shorten_job_id
 from request_handler import INTERRUPT_ENVIRON_KEY, STREAM_ENVIRON_KEY, RequestHandler
@@ -81,14 +81,15 @@ def _forbid_caching(response: Response) -> Response:
     return response
 
 
-def _error_response(code: ErrorCode | ApiErrorCode) -> Response:
-    response = jsonify(error_body(code))
+def _error_response(code: ErrorCode | ApiErrorCode, message: str | None = None) -> Response:
+    response = jsonify(error_body(code, message))
     response.status_code = ERRORS[code].http_status or HTTPStatus.INTERNAL_SERVER_ERROR
     return response
 
 
 def _handle_known_error(error: ApiError | VideoError) -> Response:
-    return _error_response(error.code)
+    _log_request(logging.INFO, "請求遭拒", code=error.code, failure=describe_failure(error))
+    return _error_response(error.code, error.message)
 
 
 def _handle_http_error(error: HTTPException) -> Response | HTTPException:
@@ -147,7 +148,7 @@ def _create_api(jobs: JobManager) -> Blueprint:
     def reserve() -> tuple[dict[str, object], HTTPStatus]:
         if not is_raft_cache_ready():
             raise ApiError(ApiErrorCode.MODEL_NOT_READY)
-        device = choose_device().type
+        device = Device(choose_device().type)
         limits = {
             "max_upload_bytes": max_upload_bytes,
             "max_duration_s": MAX_DURATION_S,
@@ -164,10 +165,10 @@ def _create_api(jobs: JobManager) -> Blueprint:
                 if request.mimetype != UPLOAD_MIMETYPE:
                     raise ApiError(ApiErrorCode.UNSUPPORTED_CONTENT_TYPE)
                 if (request.content_length or 0) > max_upload_bytes:
-                    raise ApiError(ApiErrorCode.FILE_TOO_LARGE)
+                    raise FileTooLargeError(max_upload_bytes)
                 interrupt = request.environ.get(INTERRUPT_ENVIRON_KEY, _ignore_interrupt)
                 jobs.receive_upload(job, _read_upload(job.cancelled.is_set), interrupt)
-                stream = jobs.start(job, choose_device().type)
+                stream = jobs.start(job, Device(choose_device().type))
         except (ApiError, VideoError) as error:
             if error.code is not ApiErrorCode.JOB_NOT_FOUND:
                 _discard_upload(jobs.config.upload_discard_limit_s)

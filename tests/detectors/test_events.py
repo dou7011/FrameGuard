@@ -33,6 +33,17 @@ CONFIG = DetectionConfig(
     activity_min_valid_pairs=5,
     activity_min_active_pairs=3,
 )
+SENSITIVE_CONFIG = replace(
+    CONFIG,
+    diff_min_delta=0.3,
+    ssim_loss_min_delta=0.005,
+    farneback_min_delta=0.02,
+    raft_small_min_delta=0.05,
+    freeze_max_diff=0.15,
+    freeze_min_ssim=0.999,
+    freeze_residue_max_diff=0.7,
+    freeze_residue_min_ssim=0.99,
+)
 MOVING = (3.0, 0.95, 1.0)
 STILL = (0.0, 1.0, 0.0)
 JUMP = (12.0, 0.70, 6.0)
@@ -368,6 +379,37 @@ def test_freeze_end_includes_compression_residue_up_to_the_recovery_jump(
     for method in Method:
         assert deletion_frames(result, method) == []
         assert [item.frame for item in result.methods[method].boundary_candidates] == [130]
+
+
+def slow_scene_with_freeze() -> Scene:
+    return Scene(200, base=(0.3, 0.9985, 0.01)).freeze(100, 130)
+
+
+@pytest.mark.parametrize("first_residue", [128, 129])
+def test_residue_spikes_inside_a_freeze_are_annotated_instead_of_reported(
+    first_residue: int,
+) -> None:
+    scene = slow_scene_with_freeze().between(first_residue, 129, (0.5, 0.9925, 0.12))
+
+    result = scene.at(130, (3.0, 0.95, 0.8)).detect(SENSITIVE_CONFIG)
+
+    [freeze] = result.freeze_events
+    assert (freeze.start_frame, freeze.end_frame_exclusive) == (100, 130)
+    for detection in result.methods.values():
+        assert detection.deletion_events == ()
+        assert [item.frame for item in detection.boundary_candidates] == [first_residue, 130]
+
+
+def test_recovery_jump_as_small_as_residue_is_not_a_deletion() -> None:
+    scene = slow_scene_with_freeze().at(130, (0.6, 0.991, 0.12)).at(132, (0.8, 0.9985, 0.01))
+
+    result = scene.detect(SENSITIVE_CONFIG)
+
+    [freeze] = result.freeze_events
+    assert freeze.start_frame < 130 < freeze.end_frame_exclusive
+    for detection in result.methods.values():
+        assert detection.deletion_events == ()
+        assert [item.frame for item in detection.boundary_candidates] == [130]
 
 
 def test_freeze_start_includes_compression_residue_after_the_last_movement() -> None:

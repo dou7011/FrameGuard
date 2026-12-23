@@ -1,11 +1,9 @@
+import { ClientError, ClientErrorCode, OutcomeType } from "./outcomes.js";
 import {
-	ClientError,
-	ClientErrorCode,
-	OutcomeType,
 	readAnalysis,
 	readCancellation,
 	readReservation,
-} from "./ndjson.js";
+} from "./responses.js";
 
 const RESPONSE_LIMIT_MS = 5000;
 

@@ -1,3 +1,4 @@
+import builtins
 import subprocess
 
 import pytest
@@ -37,3 +38,23 @@ def test_main_reports_unusable_ffmpeg_and_returns_nonzero(
     assert exit_code != 0
     assert "ffmpeg: 無法執行" in output
     assert "ffprobe: 無法執行" in output
+
+
+def test_main_explains_a_pytorch_that_cannot_be_loaded(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    real_import = builtins.__import__
+
+    def fail_for_torch(name: str, *arguments: object, **options: object) -> object:
+        if name == "torch":
+            raise OSError("[WinError 126] 找不到指定的模組")
+        return real_import(name, *arguments, **options)
+
+    monkeypatch.setattr(builtins, "__import__", fail_for_torch)
+    monkeypatch.setattr(check_env, "inspect_tool_version", lambda tool: (f"{tool}: 1.0", True))
+
+    assert check_env.main() == 1
+
+    output = capsys.readouterr().out
+    assert "PyTorch: 無法載入" in output
+    assert "WinError 126" in output

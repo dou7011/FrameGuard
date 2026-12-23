@@ -8,9 +8,10 @@ from dataclasses import dataclass, field
 from enum import Enum, auto
 from pathlib import Path
 
-from api_errors import ApiError, ApiErrorCode
+from api_errors import ApiError, ApiErrorCode, FileTooLargeError
 from config import DEFAULT_JOB_CONFIG, JobConfig
 from detectors.analyzer import Progress, Stage, analyze_video
+from detectors.flow import Device
 from detectors.video import check_container
 from job_events import EventType, JobStream, Outcome, PendingLines, ProgressRelay
 from job_worker import AnalysisWorker, AnalyzeFunction
@@ -112,7 +113,7 @@ class JobManager:
             raise ApiError(ApiErrorCode.EMPTY_UPLOAD)
         check_container(job.video)
 
-    def start(self, job: Job, device: str) -> JobStream:
+    def start(self, job: Job, device: Device) -> JobStream:
         lines = PendingLines(self._clock)
         stream = JobStream(lines, job.cancelled, self.config.heartbeat_interval_s, self._clock)
         relay = ProgressRelay(lines, self._clock, Progress(Stage.VALIDATING, 0, None, 0.0, device))
@@ -155,7 +156,7 @@ class JobManager:
                     return
                 received_bytes += len(chunk)
                 if received_bytes > self.config.max_upload_bytes:
-                    raise ApiError(ApiErrorCode.FILE_TOO_LARGE)
+                    raise FileTooLargeError(self.config.max_upload_bytes)
                 file.write(chunk)
 
     def _supervise(self, job: Job, lines: PendingLines, relay: ProgressRelay) -> None:

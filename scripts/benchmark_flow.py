@@ -6,7 +6,9 @@ from pathlib import Path
 
 import torch
 
-from detectors.flow import RaftRunner, compute_farneback
+from detectors.console import print_file_error, use_utf8_output
+from detectors.errors import VideoError
+from detectors.flow import Device, RaftRunner, compute_farneback
 from detectors.video import iter_frames
 
 
@@ -30,7 +32,7 @@ def benchmark(video_path: Path) -> dict[str, object]:
 
         raft_started = time.perf_counter()
         raft_values.append(runner.compute(previous.rgb, current.rgb))
-        if runner.device.type == "cuda":
+        if runner.device.type == Device.CUDA:
             torch.cuda.synchronize()
         raft_elapsed += time.perf_counter() - raft_started
     flow_elapsed = farneback_elapsed + raft_elapsed
@@ -51,14 +53,18 @@ def benchmark(video_path: Path) -> dict[str, object]:
 
 
 def main() -> int:
+    use_utf8_output()
     parser = argparse.ArgumentParser()
     parser.add_argument("video", type=Path)
     args = parser.parse_args()
     try:
         print(json.dumps(benchmark(args.video), ensure_ascii=False))
         return 0
-    except Exception as error:
-        print(str(error), file=sys.stderr)
+    except OSError as error:
+        print_file_error(error, "請確認影片路徑與讀取權限後再試。")
+        return 1
+    except (VideoError, ValueError, RuntimeError) as error:
+        print(f"量測未完成：{error}", file=sys.stderr)
         return 1
 
 

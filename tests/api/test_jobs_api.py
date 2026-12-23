@@ -16,7 +16,6 @@ import torch
 
 import app
 from config import BYTES_PER_MIB, DEFAULT_JOB_CONFIG, JobConfig
-from detectors.flow import is_raft_cache_ready
 from tests import analysis_doubles as doubles
 from tests.api_harness import (
     TERMINAL_TYPES,
@@ -252,6 +251,17 @@ def test_page_shows_the_configured_upload_limit(make_api: MakeApi) -> None:
     assert "、5 MiB 以內、" in page
 
 
+def test_oversized_upload_error_names_the_configured_limit(make_api: MakeApi) -> None:
+    api = make_api(config=JobConfig(max_upload_bytes=BYTES_PER_MIB))
+
+    declared = api.analyze(b"x" * (BYTES_PER_MIB + 1))
+    streamed = upload_without_length(api, api.reserve(), ChunkedUpload(lambda count: None))
+
+    for response in (declared, streamed):
+        assert_error(response, 413, "FILE_TOO_LARGE")
+        assert "超過 1 MiB" in response.json["message"]
+
+
 def test_page_resources_are_all_served_locally(make_api: MakeApi) -> None:
     api = make_api()
     page = api.request("GET", "/").get_data(as_text=True)
@@ -454,6 +464,7 @@ def test_cancelling_an_unresponsive_analysis_stops_it_after_the_grace_time(
 
     started = time.monotonic()
     assert api.cancel(job_id).status_code == 202
+    assert time.monotonic() - started < QUICK.cancel_notice_s
     reader = threading.Thread(target=read_events, args=(stream,))
     reader.start()
     api.wait_until_cleaned(job_id, QUICK.cleanup_deadline_s)
@@ -632,20 +643,13 @@ def test_oversized_upload_over_a_real_connection_receives_the_reason(
     api.reserve()
 
 
-def block_removal(monkeypatch: pytest.MonkeyPatch) -> None:
-    def refuse(path: Path, *arguments: object, **options: object) -> None:
-        raise PermissionError(f"{doubles.SECRET} {path}")
-
-    monkeypatch.setattr(shutil, "rmtree", refuse)
-
-
 def test_failed_cleanup_replaces_the_result(
     make_api: MakeApi, video: bytes, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     api = make_api(analyze=doubles.succeed, config=QUICK)
     job_id = api.reserve()
     with monkeypatch.context() as patch:
-        block_removal(patch)
+        doubles.block_removal(patch)
         events = read_events(api.upload(job_id, video))
 
     assert [event["type"] for event in events if event["type"] in TERMINAL_TYPES] == ["error"]
@@ -661,7 +665,7 @@ def test_failed_cleanup_replaces_an_upload_error(
     api = make_api(config=QUICK)
     job_id = api.reserve()
     with monkeypatch.context() as patch:
-        block_removal(patch)
+        doubles.block_removal(patch)
         assert_error(api.upload(job_id, b"not a video"), 500, "CLEANUP_FAILED")
 
 
@@ -733,9 +737,7 @@ def test_closing_stops_the_analysis_and_leaves_nothing_behind(
 
 
 @pytest.fixture
-def use_real_raft_on_cpu(monkeypatch: pytest.MonkeyPatch) -> None:
-    if not is_raft_cache_ready():
-        pytest.fail("RAFT 權重尚未準備，請先執行 python -m scripts.prepare_model")
+def use_real_raft_on_cpu(raft_weights: None, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "-1")
     monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
 

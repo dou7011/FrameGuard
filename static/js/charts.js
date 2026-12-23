@@ -1,6 +1,11 @@
 import { Method } from "./contract.js";
 import { create } from "./dom.js";
-import { formatNumber, formatSeconds } from "./labels.js";
+import {
+	formatNumber,
+	formatSeconds,
+	METHOD_MARKS,
+	METHOD_NAMES,
+} from "./labels.js";
 
 const COLOR_VARIABLES = Object.freeze({
 	shared: "--chart-shared",
@@ -12,10 +17,6 @@ const COLOR_VARIABLES = Object.freeze({
 	grid: "--chart-grid",
 	freeze: "--chart-freeze",
 	hatch: "--chart-hatch",
-});
-const METHOD_MARKS = Object.freeze({
-	[Method.FARNEBACK]: "F",
-	[Method.RAFT_SMALL]: "R",
 });
 const Y_AXIS_WIDTH = 64;
 const LABEL_HEIGHT = 15;
@@ -53,9 +54,9 @@ function pairLines({ labels, values, thresholds = [], color }) {
 
 function describeCharts({ shared, methods }, colors) {
 	const { diff, ssim_loss: ssimLoss = [] } = shared.thresholds;
-	const describeMotion = (method, label) =>
+	const describeMotion = (method) =>
 		pairLines({
-			labels: [label, `${label} 門檻`],
+			labels: [METHOD_NAMES[method], `${METHOD_NAMES[method]} 門檻`],
 			values: methods[method].motion,
 			thresholds: methods[method].thresholds.motion,
 			color: colors[method],
@@ -83,10 +84,7 @@ function describeCharts({ shared, methods }, colors) {
 		},
 		{
 			title: "光流位移（兩種方法，越高移動越大）",
-			lines: [
-				...describeMotion(Method.FARNEBACK, "Farneback"),
-				...describeMotion(Method.RAFT_SMALL, "RAFT Small"),
-			],
+			lines: Object.values(Method).flatMap(describeMotion),
 		},
 	];
 }

@@ -41,6 +41,11 @@ def main() -> int:
     except ImportError:
         print("PyTorch: 未安裝（請依 README 安裝 CPU 或 CUDA 版）")
         torch = None
+    except OSError as error:
+        print(
+            f"PyTorch: 無法載入（{error}）。請依 README 重新安裝，並確認已安裝 Visual C++ 執行階段"
+        )
+        torch = None
 
     if torch is not None:
         print(f"CUDA 可用: {'是' if torch.cuda.is_available() else '否'}")

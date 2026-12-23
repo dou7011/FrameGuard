@@ -1,5 +1,5 @@
 import { Stage } from "./contract.js";
-import { ClientErrorCode, OutcomeType } from "./ndjson.js";
+import { ClientErrorCode, OutcomeType } from "./outcomes.js";
 
 export const CANCEL_CHECK_LIMIT = 20;
 const CANCEL_CHECK_INTERVAL_S = 1;

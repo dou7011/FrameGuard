@@ -137,13 +137,9 @@ export class FramePlayer extends EventTarget {
 	}
 
 	goToTime(timeS) {
-		if (this.#timeline) {
-			this.goToFrame(this.#timeline.frameAt(timeS));
-		} else {
-			this.#isAtStart = false;
-			this.#video.currentTime = timeS;
-			this.#notify();
-		}
+		this.#isAtStart = false;
+		this.#video.currentTime = timeS;
+		this.#notify();
 	}
 
 	goToFrame(frame) {

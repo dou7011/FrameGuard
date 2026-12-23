@@ -1,5 +1,4 @@
 import json
-import shutil
 from collections.abc import Callable
 from datetime import UTC, datetime
 
@@ -67,16 +66,26 @@ def test_unexpected_failure_shares_the_request_id_with_its_request(
     assert "OSError" in failure["failure"]
 
 
+def test_rejected_video_is_logged_with_its_code_and_original_cause(
+    make_api: MakeApi, read_logs: ReadLogs
+) -> None:
+    response = make_api().analyze(b"not a video")
+
+    [failure] = find_logs(read_logs(), "請求遭拒")
+    [request] = [entry for entry in find_logs(read_logs(), "請求完成") if entry["status"] == 422]
+    assert failure["code"] == response.json["code"] == "DECODE_FAILED"
+    assert failure["request_id"] == request["request_id"]
+    assert "VideoError" in failure["failure"]
+    assert "InvalidDataError" in failure["failure"]
+
+
 def test_failed_cleanup_is_logged_with_the_job(
     make_api: MakeApi, monkeypatch: pytest.MonkeyPatch, read_logs: ReadLogs
 ) -> None:
-    def refuse(*arguments: object, **options: object) -> None:
-        raise PermissionError(doubles.SECRET)
-
     api = make_api(config=JobConfig(cleanup_attempts=1))
     job_id = api.reserve()
     with monkeypatch.context() as patch:
-        patch.setattr(shutil, "rmtree", refuse)
+        doubles.block_removal(patch)
         api.upload(job_id, b"x")
 
     [entry] = find_logs(read_logs(), "暫存目錄刪除失敗")

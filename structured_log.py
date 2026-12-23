@@ -20,6 +20,13 @@ def log_event(logger: logging.Logger, level: int, message: str, **fields: object
 
 
 def describe_failure(error: BaseException) -> str:
+    location = _describe_location(error)
+    if error.__cause__ is None:
+        return location
+    return f"{location}，原因：{describe_failure(error.__cause__)}"
+
+
+def _describe_location(error: BaseException) -> str:
     traceback = error.__traceback__
     while traceback and traceback.tb_next:
         traceback = traceback.tb_next

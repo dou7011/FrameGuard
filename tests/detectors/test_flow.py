@@ -3,6 +3,7 @@ import io
 from pathlib import Path
 from unittest.mock import MagicMock
 
+import cv2
 import numpy as np
 import pytest
 import torch
@@ -54,6 +55,16 @@ def test_benchmark_total_time_is_the_sum_of_both_flows(tmp_path: Path) -> None:
     )
 
 
+def test_benchmark_of_a_missing_file_explains_it_in_chinese(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr("sys.argv", ["benchmark_flow", str(tmp_path / "none.mp4")])
+
+    assert benchmark_flow.main() == 1
+
+    assert "無法讀寫檔案" in capsys.readouterr().err
+
+
 def test_missing_raft_cache_reports_model_not_ready_without_cache(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -64,21 +75,31 @@ def test_missing_raft_cache_reports_model_not_ready_without_cache(
         flow.load_raft_model(device="cpu")
 
 
-def test_compute_horizontal_shift_for_farneback_and_raft_fallback() -> None:
-    height, width = 129, 129
-    rng = np.random.default_rng(42)
-    first = rng.integers(0, 256, size=(height, width), dtype=np.uint8)
-    second = np.roll(first, shift=-3, axis=1)
+def shifted_frames() -> tuple[np.ndarray, np.ndarray]:
+    first = np.random.default_rng(42).integers(0, 256, size=(129, 129), dtype=np.uint8)
+    return first, np.roll(first, shift=-3, axis=1)
 
-    farneback_motion = flow.compute_farneback(first, second)
 
-    if flow.is_raft_cache_ready():
-        raft_motion = flow.RaftRunner(device="cpu").compute(first, second)
-    else:
-        pytest.skip("RAFT 權重尚未準備")
+def test_farneback_measures_a_horizontal_shift() -> None:
+    assert 2.5 <= flow.compute_farneback(*shifted_frames()) <= 3.5
 
-    assert 2.5 <= farneback_motion <= 3.5
-    assert 2.5 <= raft_motion <= 3.5
+
+@pytest.mark.real_raft
+@pytest.mark.usefixtures("raft_weights")
+def test_raft_on_cpu_measures_a_horizontal_shift() -> None:
+    assert 2.5 <= flow.RaftRunner(device="cpu").compute(*shifted_frames()) <= 3.5
+
+
+def test_opencv_failure_is_reported_as_a_flow_failure(monkeypatch: pytest.MonkeyPatch) -> None:
+    def fail(*arguments: object, **options: object) -> None:
+        raise cv2.error("Insufficient memory")
+
+    monkeypatch.setattr(flow.cv2, "calcOpticalFlowFarneback", fail)
+
+    with pytest.raises(RuntimeError, match="Farneback") as failure:
+        flow.compute_farneback(*shifted_frames())
+
+    assert isinstance(failure.value.__cause__, cv2.error)
 
 
 class FakeRaftModel:
@@ -163,85 +184,83 @@ def test_raft_falls_back_to_cpu_for_cudnn_errors_even_if_memory_cannot_be_releas
     assert runner.device.type == "cpu"
 
 
-def test_raft_cuda_fallback_reloads_cpu_and_warns(monkeypatch: pytest.MonkeyPatch) -> None:
-    class FakeCudaModel:
-        def load_state_dict(self, state_dict: dict[str, torch.Tensor]) -> None:
-            pass
+class ShiftModel(FakeRaftModel):
+    def __init__(self, inference_error: RuntimeError | None = None) -> None:
+        super().__init__()
+        self.inference_error = inference_error
+        self.call_count = 0
 
-        def to(self, device: torch.device) -> "FakeCudaModel":
-            return self
+    def __call__(self, image1: torch.Tensor, image2: torch.Tensor) -> list[torch.Tensor]:
+        self.call_count += 1
+        if self.inference_error:
+            raise self.inference_error
+        flow_field = torch.zeros((1, 2, *image1.shape[-2:]))
+        flow_field[:, 0] = 3
+        return [flow_field]
 
-        def eval(self) -> "FakeCudaModel":
-            return self
 
-        def __call__(self, image1: torch.Tensor, image2: torch.Tensor) -> list[torch.Tensor]:
-            raise RuntimeError("CUDA out of memory")
+def runner_with_failing_card(
+    monkeypatch: pytest.MonkeyPatch, cpu_model: ShiftModel
+) -> flow.RaftRunner:
+    use_fake_cuda(monkeypatch)
+    card_model = ShiftModel(RuntimeError("CUDA out of memory"))
+    models = iter([card_model, cpu_model])
+    monkeypatch.setattr(flow, "_create_raft_model", lambda: next(models))
+    monkeypatch.setattr(flow, "_to_model_input", lambda image, device: image)
+    return flow.RaftRunner()
 
-    class FakeCpuModel(FakeCudaModel):
-        def __call__(self, image1: torch.Tensor, image2: torch.Tensor) -> list[torch.Tensor]:
-            flow_field = torch.zeros((1, 2, image1.shape[-2], image1.shape[-1]))
-            flow_field[:, 0] = 3
-            return [flow_field]
 
-    first = np.zeros((129, 129), dtype=np.uint8)
-    second = np.zeros((129, 129), dtype=np.uint8)
-    monkeypatch.setattr(flow, "_create_raft_model", lambda: FakeCudaModel())
-    monkeypatch.setattr(flow, "_load_raft_state_dict", lambda: {})
-    monkeypatch.setattr(flow.torch.cuda, "is_available", lambda: True)
-    monkeypatch.setattr(flow.torch.cuda, "empty_cache", lambda: None)
-
-    runner = flow.RaftRunner(device="cpu")
-    runner.model = FakeCudaModel()
-    runner.device = torch.device("cuda")
-    runner._cpu_model_factory = lambda: FakeCpuModel()
-    call_devices: list[torch.device] = []
-
-    def fake_compute(
-        model: torch.nn.Module,
-        previous: np.ndarray,
-        current: np.ndarray,
-        device: torch.device,
-    ) -> float:
-        call_devices.append(device)
-        if device.type == "cuda":
-            raise RuntimeError("CUDA out of memory")
-        return 3.0
-
-    monkeypatch.setattr(runner, "_compute_with_model", fake_compute)
+def test_raft_keeps_using_the_cpu_model_after_the_card_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    cpu_model = ShiftModel()
+    runner = runner_with_failing_card(monkeypatch, cpu_model)
+    card_model = runner.model
 
     with pytest.warns(RuntimeWarning, match="改用 CPU"):
-        motion = runner.compute(first, second)
+        first_motion = runner.compute(*shifted_frames())
+    second_motion = runner.compute(*shifted_frames())
 
-    assert runner.device.type == "cpu"
-    assert motion == pytest.approx(3.0, abs=0.01)
+    assert first_motion == second_motion == pytest.approx(3.0)
+    assert (card_model.call_count, cpu_model.call_count) == (1, 2)
+    assert runner.model is cpu_model
+    assert cpu_model.device == runner.device.type == "cpu"
+
+
+def test_missing_weights_during_the_cpu_fallback_stay_model_not_ready(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    runner = runner_with_failing_card(monkeypatch, ShiftModel())
+
+    def lose_weights() -> None:
+        raise flow.ModelNotReadyError("MODEL_NOT_READY")
+
+    monkeypatch.setattr(flow, "_load_raft_state_dict", lose_weights)
+
+    with pytest.raises(flow.ModelNotReadyError):
+        runner.compute(*shifted_frames())
+
+
+def test_failure_of_the_cpu_fallback_is_explained(monkeypatch: pytest.MonkeyPatch) -> None:
+    runner = runner_with_failing_card(monkeypatch, ShiftModel(RuntimeError("記憶體不足")))
+
+    with (
+        pytest.warns(RuntimeWarning, match="改用 CPU"),
+        pytest.raises(RuntimeError, match="CPU RAFT 重算仍失敗：記憶體不足"),
+    ):
+        runner.compute(*shifted_frames())
 
 
 def test_raft_cpu_failure_is_not_replaced_by_farneback(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    class FailingCpuModel:
-        def load_state_dict(self, state_dict: dict[str, torch.Tensor]) -> None:
-            pass
-
-        def to(self, device: torch.device) -> "FailingCpuModel":
-            return self
-
-        def eval(self) -> "FailingCpuModel":
-            return self
-
-        def __call__(self, image1: torch.Tensor, image2: torch.Tensor) -> list[torch.Tensor]:
-            raise RuntimeError("CPU推論失敗")
-
-    first = np.zeros((129, 129), dtype=np.uint8)
-    second = np.zeros((129, 129), dtype=np.uint8)
-    monkeypatch.setattr(flow, "_create_raft_model", lambda: FailingCpuModel())
+    model = ShiftModel(RuntimeError("CPU推論失敗"))
+    monkeypatch.setattr(flow, "_create_raft_model", lambda: model)
     monkeypatch.setattr(flow, "_load_raft_state_dict", lambda: {})
-
     runner = flow.RaftRunner(device="cpu")
-    runner.model = FailingCpuModel()
 
     with pytest.raises(RuntimeError, match="CPU推論失敗"):
-        runner.compute(first, second)
+        runner.compute(*shifted_frames())
 
 
 @pytest.mark.parametrize("is_color", [True, False])

@@ -2,8 +2,14 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { SignalCharts } from "../../static/js/charts.js";
+import { METHOD_MARKS, METHOD_NAMES } from "../../static/js/labels.js";
 import { Timeline } from "../../static/js/timeline.js";
-import { ChartDouble, installPage, readStyleVariables } from "./dom_double.js";
+import {
+	ChartDouble,
+	DocumentDouble,
+	installPage,
+	readStyleVariables,
+} from "./dom_double.js";
 import { VideoDouble } from "./video_double.js";
 
 const TIMELINE = new Timeline([0, 0.1, 0.2], 0.3);
@@ -18,16 +24,16 @@ const DATA = {
 		raft_small: { motion: [5, 6], thresholds: {} },
 	},
 };
-const MARKS = { deletions: [], freezes: [], undetermined: [] };
+const NO_MARKS = { deletions: [], freezes: [], undetermined: [] };
 
-function openCharts(onSelectTime = () => {}) {
+function openCharts({ onSelectTime = () => {}, marks = NO_MARKS } = {}) {
 	const page = installPage({ createVideo: () => new VideoDouble() });
 	const container = page.getElementById("charts-body");
 	const charts = new SignalCharts({
 		container,
 		data: DATA,
 		timeline: TIMELINE,
-		marks: MARKS,
+		marks,
 		onSelectTime,
 	});
 	return { container, charts, created: ChartDouble.created };
@@ -79,7 +85,9 @@ test("曲線顏色取自樣式表", () => {
 
 test("點擊曲線回報對應時間", () => {
 	const selected = [];
-	const { created } = openCharts((timeS) => selected.push(timeS));
+	const { created } = openCharts({
+		onSelectTime: (timeS) => selected.push(timeS),
+	});
 
 	created[0].config.options.onClick({ x: 2 }, [], created[0]);
 
@@ -98,4 +106,84 @@ test("播放位置同步到每張曲線", () => {
 		playheads.map(({ style }) => style.left),
 		["2px", "2px", "2px"],
 	);
+});
+
+test("疑似刪幀在每張曲線畫直線並標出對應的方法", () => {
+	const { created } = openCharts({
+		marks: {
+			...NO_MARKS,
+			deletions: [
+				{ start_s: 1, methods: ["farneback"] },
+				{ start_s: 10, methods: ["raft_small"] },
+				{ start_s: 20, methods: ["raft_small"] },
+				{ start_s: 21, methods: ["farneback"] },
+			],
+		},
+	});
+
+	for (const chart of created) {
+		const { lines, texts } = chart.draw();
+		assert.deepEqual(
+			lines,
+			[10, 100, 200, 210].map((x) => ({
+				from: { x, y: 0 },
+				to: { x, y: 100 },
+			})),
+		);
+		assert.deepEqual(
+			texts.map(({ text }) => text),
+			["F", "R", "F、R"],
+		);
+	}
+});
+
+test("疑似凍結畫灰底且無法判定的區間畫斜線", () => {
+	const variables = readStyleVariables();
+	const { created } = openCharts({
+		marks: {
+			...NO_MARKS,
+			freezes: [{ start_s: 1, end_s: 3 }],
+			undetermined: [{ start_s: 5, end_s: 6 }],
+		},
+	});
+
+	const { fills, clips, lines } = created[0].draw();
+
+	assert.deepEqual(fills, [
+		{
+			left: 10,
+			top: 0,
+			width: 20,
+			height: 100,
+			color: variables.get("--chart-freeze"),
+		},
+	]);
+	assert.deepEqual(clips, [{ left: 50, top: 0, width: 10, height: 100 }]);
+	assert.ok(lines.length > 0);
+});
+
+test("重新繪製曲線後播放位置線仍在目前時間", () => {
+	const { container, charts, created } = openCharts();
+	charts.showPosition(0.2);
+	const [playhead] = container
+		.findAll("div")
+		.filter(({ className }) => className === "playhead");
+	created[0].scales.x.getPixelForValue = (value) => value * 100;
+
+	created[0].draw();
+
+	assert.deepEqual(playhead.style, {
+		left: "20px",
+		top: "0px",
+		height: "100px",
+	});
+});
+
+test("頁面的圖例說明與曲線上的方法標記一致", () => {
+	const page = new DocumentDouble({ createVideo: () => new VideoDouble() });
+	const text = page.getElementById("details").textContent;
+
+	for (const [method, mark] of Object.entries(METHOD_MARKS)) {
+		assert.ok(text.includes(`${mark}：${METHOD_NAMES[method]}`));
+	}
 });

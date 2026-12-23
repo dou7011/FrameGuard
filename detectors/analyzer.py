@@ -24,7 +24,13 @@ from detectors.events import (
     detect_events,
 )
 from detectors.features import compute_shared
-from detectors.flow import ModelNotReadyError, RaftRunner, choose_device, compute_farneback
+from detectors.flow import (
+    Device,
+    ModelNotReadyError,
+    RaftRunner,
+    choose_device,
+    compute_farneback,
+)
 from detectors.video import Frame, VideoInfo, iter_frames, probe_video
 
 VIDEO_FILE_ADVICE = "請確認影片路徑與讀取權限後再試。"
@@ -48,7 +54,7 @@ class Progress:
     completed_pairs: int
     total_pairs: int | None
     elapsed_s: float
-    device: str
+    device: Device
 
 
 @dataclass(frozen=True)
@@ -62,7 +68,7 @@ class SharedResult:
 
 @dataclass(frozen=True)
 class MethodResult:
-    device: str
+    device: Device
     motion: Sequence[float]
     thresholds: Mapping[Feature, Thresholds]
     deletion_events: tuple[DeletionEvent, ...]
@@ -125,7 +131,7 @@ def _per_second(count: int, elapsed_s: float) -> float | None:
 
 
 def _build_method_result(
-    method: Method, device: str, measured: _Measurements, detection: DetectionResult
+    method: Method, device: Device, measured: _Measurements, detection: DetectionResult
 ) -> MethodResult:
     motion = measured.motions[method]
     elapsed_s = measured.flow_clocks[method].elapsed_s
@@ -166,7 +172,7 @@ class _Analysis:
         self.is_cancelled = is_cancelled
         self.started = time.perf_counter()
         self.measured = _Measurements()
-        self.device = choose_device().type
+        self.device = Device(choose_device().type)
         self.total_pairs: int | None = None
 
     def run(self, config: DetectionConfig) -> AnalysisResult:
@@ -181,7 +187,7 @@ class _Analysis:
         with self.measured.model_load.measure():
             runner = RaftRunner()
         if runner.device.type != self.device:
-            self.device = runner.device.type
+            self.device = Device(runner.device.type)
             self.measured.warnings.append(
                 f"顯示卡無法載入 RAFT 模型，已改用 {self.device.upper()} 運算。"
             )
@@ -217,7 +223,7 @@ class _Analysis:
                 self._stop_if_cancelled()
                 self._measure_raft(runner, previous, current)
                 if runner.device.type != self.device:
-                    self.device = runner.device.type
+                    self.device = Device(runner.device.type)
                     self._recompute_raft(runner, current.index)
                 self._report(Stage.ANALYSIS, current.index)
         if len(measured.diff) != self.total_pairs:
@@ -252,7 +258,7 @@ class _Analysis:
         if detection.undetermined_intervals:
             count = len(detection.undetermined_intervals)
             measured.warnings.append(f"有 {count} 段無法判定區間，請回看標示的位置。")
-        devices = {Method.FARNEBACK: "cpu", Method.RAFT_SMALL: self.device}
+        devices = {Method.FARNEBACK: Device.CPU, Method.RAFT_SMALL: self.device}
         methods = {
             method: _build_method_result(method, devices[method], measured, detection)
             for method in Method

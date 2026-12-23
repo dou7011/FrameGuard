@@ -1,7 +1,10 @@
 import os
+import shutil
 import time
 from collections.abc import Callable
 from pathlib import Path
+
+import pytest
 
 from config import DetectionConfig
 from detectors.analyzer import AnalysisCancelledError, Progress, Stage
@@ -12,6 +15,14 @@ FRAME_COUNT = 17
 PAIR_COUNT = FRAME_COUNT - 1
 LONG_WAIT_S = 120
 SECRET = "secret-detail"
+
+
+def block_removal(monkeypatch: pytest.MonkeyPatch) -> None:
+    def refuse(path: Path, *arguments: object, **options: object) -> None:
+        raise PermissionError(f"{SECRET} {path}")
+
+    monkeypatch.setattr(shutil, "rmtree", refuse)
+
 
 Report = Callable[[Progress], None]
 IsCancelled = Callable[[], bool]

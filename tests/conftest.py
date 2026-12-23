@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 import app
+from detectors.flow import is_raft_cache_ready
 from structured_log import JsonFormatter
 from tests.api_harness import ApiHarness, serve_api
 from tests.video_factory import paint_textured_walker, remux, write_video
@@ -40,6 +41,12 @@ def read_logs(caplog: pytest.LogCaptureFixture) -> Iterator[Callable[[], list[di
     caplog.set_level(logging.DEBUG)
     yield lambda: [json.loads(line) for line in caplog.text.splitlines()]
     caplog.handler.setFormatter(original)
+
+
+@pytest.fixture
+def raft_weights() -> None:
+    if not is_raft_cache_ready():
+        pytest.fail("RAFT 權重尚未準備，請先執行 python -m scripts.prepare_model")
 
 
 @pytest.fixture(scope="session")
