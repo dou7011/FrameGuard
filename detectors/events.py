@@ -360,6 +360,22 @@ def _detect_deletions(
     )
 
 
+def find_spike_frames(
+    values: Sequence[float],
+    min_delta: float,
+    boundary_frames: set[int],
+    config: DetectionConfig,
+) -> tuple[int, ...]:
+    baseline = _build_baseline(np.array(values, dtype=float), min_delta, config)
+    spikes = [
+        pair
+        for pair in np.flatnonzero(baseline.is_spike).tolist()
+        if pair + 1 not in boundary_frames
+    ]
+    strongest = _strongest_per_group(spikes, baseline.scores, config.merge_distance_frames)
+    return tuple(pair + 1 for pair in strongest)
+
+
 def detect_events(
     features: FeatureSeries, pts_s: Sequence[float], duration_s: float, config: DetectionConfig
 ) -> DetectionResult:

@@ -1,7 +1,7 @@
 # FrameGuard 完整計畫規格書
 
 <!-- project-pilot:begin -->
-> 專案同步：W0043（P08）｜當前：P08（已阻塞）
+> 專案同步：W0045（P08）｜當前：P08（已阻塞）
 
 ## 實作與驗收現況
 
@@ -14,19 +14,19 @@
 | [P05 共用特徵、事件判定與分析核心可輸出完整結果](phases/P05.md) | 已完成 | 5/5 | 7/7 | 通過 W0028 | 通過 W0027 | 不適用：本階段產生 `result.data` 結構，API 邊界與 CT-001 於 P06 驗證 |
 | [P06 本機任務 API、取消清理與 CT-001 契約](phases/P06.md) | 已完成 | 4/4 | 5/5 | 通過 W0035 | 通過 W0033 | 通過 W0033 |
 | [P07 前端預覽、結果並列與精確播放器](phases/P07.md) | 已完成 | 5/5 | 8/8 | 通過 W0038 | 通過 W0037 | 通過 W0037 |
-| [P08 小規模評估、門檻固定與比較報表](phases/P08.md) | 已阻塞 | 3/3 | 2/3 | 未確認 | 通過 W0042 | 不適用：命令列評估工具，無 API 邊界 |
+| [P08 小規模評估、門檻固定與比較報表](phases/P08.md) | 已阻塞 | 1/3 | 2/3 | 未確認 | 未執行（W0042 的結果因程式變更失效；各項必要檢查已於 W0044 分開執行並通過，送驗前以 `quality.py` 重跑） | 不適用：命令列評估工具，無 API 邊界 |
 | [P09 跨平台整合、交付文件與展示準備](phases/P09.md) | 待開始 | 0/5 | 0/5 | 未確認 | 未執行 | 未執行 |
 
-最新紀錄：[W0043](WORKLOG.md) 報表缺漏欄位補齊並記錄完整批次停止
+最新紀錄：[W0045](WORKLOG.md) 新增組長操作清單並更正平行效益
 
 - 影響階段：P08、P09
 - 異動規則：無
 - 規則待辦：無
-- 變更與原因：evaluate.py 新增刪幀 MAE、凍結起迄誤差、凍結 IoU、證據不足區間數、正常影片誤報比例與按修改長度彙總
-- 驗證：P08窄測試 10/10 通過；Ruff lint／format 通過；完整合成 5／5調參批次約 10 分鐘仍未產生報表，已送終止訊號
-- 停在：P08-T01～P08-T03 核心已完成；迷你合成調參與測試已產生報表，等待完整規格實測證據
-- 下一步：執行完整調參組與測試組，檢視誤報／漏判案例並記錄原始來源授權與人工驗收
-- 阻塞：完整 5／5 調參／測試來源的實測與原始影片授權尚未完成；迷你合成資料不可替代實拍驗收
+- 變更與原因：新增 `tests/manual/evaluation_checklist.md`；README 加入連結並更正「評估尚未實作」的過期說明；更正 W0044「多程序平行只快約 2～3 成」：該數字以 640×360 量測，但程式會先縮到長邊 320 才分析
+- 驗證：本機 CPU 以 320×180 重測 RAFT：單一程序兩次為每秒 4.42 與 2.58 對，兩個程序合計 7.67 對，三個程序合計 6.72 對，單次短測、波動大；只改文件，程式未變，未重跑品質檢查；文件同步檢查通過
+- 停在：評估器計分已重寫並通過測試；小型合成資料可完整跑完調參組與測試組；W0041 的門檻已撤回，`config.py` 為初始值
+- 下一步：組長依 `tests/manual/evaluation_checklist.md` 準備約 10～15 部自有或已授權影片、產生資料集並跑調參組；再由 AI 把 `tuning.json` 的選定值寫入 `config.py` 與 `experiments/pipelines.py`，之後跑測試組
+- 阻塞：缺少評估用的自有或已授權原始影片（SPEC §11 待決，組長，最晚 12/26）；合成資料不可替代實拍驗收
 
 ## 變更、決策與改善紀錄
 
@@ -194,7 +194,7 @@ YouTube 或遠端網址、攝影機錄製、帳號、資料庫、歷史紀錄、
 - 主流程：`python -m experiments.evaluate --dataset … --split test --output …`，與網頁共用 `analyze_video` 與 `config.py`；刪幀接點差 ≤ 3 幀、凍結 IoU ≥ 0.5 確定性一對一配對；分事件類型及修改長度計 TP／FP／FN、Precision、Recall、F1（分母 0 標 `N/A`）；另列接點平均絕對誤差、凍結起迄誤差與 IoU、正常影片誤報比例、證據不足比例、處理 FPS、兩種光流耗時、硬體與解析度；比較 diff、SSIM、Farneback、RAFT 單特徵基準與兩組主規則。門檻只在調參組決定並固定，記錄最終值。
 - 替代與失敗流程：證據不足不算正確；執行失敗另列，不剔除；報表只寫入指定輸出資料夾。
 - 可觀察結果：同資料與種子重跑，指標檔內容相同。
-- 目前實作與證據：已實作 `experiments/evaluate.py` 的配對、P／R／F1、N/A、失敗清單、批次 JSON／CSV 報表與呼叫共用 `analyze_video`；窄測試 6/6 通過，Ruff lint／format 通過（W0040）。調參、測試組實測與門檻固定仍受工作區無資料集、缺 `ffmpeg/ffprobe`及原始影片授權來源待決阻塞。
+- 目前實作與證據：評估器分為 `experiments/evaluate.py`（命令列與報表）、`scoring.py`（配對與指標）、`pipelines.py`（四個單特徵基準、兩組主規則、共用凍結與調參）、`measurement.py`（特徵量測與存檔）。調參組另輸出 `tuning.json`；兩組都輸出 `metrics.json`、`metrics.csv`、`cases.csv`（誤報與漏判）與 `timing.json`，特徵存於輸出資料夾的 `measurements/`，影片或量測程式改變即重算。證據不足比例為整片狀態是證據不足的影片占已分析影片的比例；分長度統計以版本（事件類型加長度）分組。自動測試通過，合成資料 4 個來源 28 部已跑完兩組（W0044）；實際影片的調參、測試與門檻固定未做，`config.py` 為初始值。
 
 ### R10 安裝、模型準備與跨平台交付（必備）
 
@@ -212,7 +212,7 @@ YouTube 或遠端網址、攝影機錄製、帳號、資料庫、歷史紀錄、
 | Web 後端 | 無 | Flask（應用工廠 `create_app`）、Jinja；內建伺服器本機 `127.0.0.1`、`threaded=True`（D08、ADR-001） | 替代：Waitress 會緩衝串流；不需 Redis／Celery | `app.py`、`jobs.py`；FLASK、API、LOCAL-02 |
 | 分析核心 | 無 | PyAV＋FFmpeg、OpenCV（單一套件，預設 `opencv-python-headless`）、NumPy、scikit-image、PyTorch／TorchVision `raft_small` | 計畫書指定；核心不引用 Flask | `detectors/`；PY、TEST |
 | 前端 | 無 | 原生 JS（ES module）、CSS、Chart.js 隨附於 `static/vendor/`；Biome 檢查（D07） | 替代：ESLint＋Prettier 需 npm 專案 | `templates/`、`static/`；WEB、JS |
-| 實驗工具 | 無 | `experiments/generate_test.py`、`evaluate.py`，標準庫 CSV／JSON | 與網頁共用分析核心與設定 | `experiments/`；PY |
+| 實驗工具 | 無 | `experiments/generate_test.py`、`evaluate.py`（`scoring.py`、`pipelines.py`、`measurement.py`），標準庫 CSV／JSON | 與網頁共用分析核心與設定 | `experiments/`；PY |
 | 測試 | 無 | pytest（含 Flask test client）、`node --test`（CT-001 消費端）、人工驗收腳本（D04、D11） | 替代：Playwright；成本約多 1～2 天 | `tests/`；TEST、LOCAL-01 |
 | 品質 | 無 | Ruff（lint＋format）、Biome、`docs/ai/quality.py`；不做型別檢查（PY-04 例外） | D06、D10 | 根目錄；LOCAL-01、LOCAL-03 |
 
@@ -352,8 +352,8 @@ Flask 程序（app.py：路由、同源檢查、no-store；request_handler.py：
 | R06 | [P07](phases/P07.md)；P06 | P07-T01、P07-T02 前端取消、不持久化與本機回看 | `static/js/session.js`、`static/js/app.js` | P07-AC03、P07-AC04 刪檔後仍可回看、各時點取消與重整無結果 | 自動測試與瀏覽器驗證通過 W0037，人工驗收通過 W0038 |
 | R07 | [P07](phases/P07.md)；P06 | P07-T02、P07-T03、P07-T05 結果、播放器、人工驗收腳本 | `static/js/player.js`、`static/js/timeline.js`、`static/js/controls.js`、`static/js/results.js`、`static/js/snapshots.js`、`static/js/charts.js`、`tests/manual/frontend_checklist.md` | P07-AC02、P07-AC03、P07-AC08 逐幀幀號、跳轉重播與截圖、快速操作 | 自動測試與瀏覽器驗證通過 W0037，人工驗收通過 W0038 |
 | N04 | [P07](phases/P07.md)；P06 | P07-T04 無障礙精簡版 | `templates/index.html`、`static/css/style.css`、`static/js/controls.js` | P07-AC06、P07-AC07 鍵盤主流程、非顏色狀態、錯誤可讀 | 自動測試與瀏覽器驗證通過 W0037，人工驗收通過 W0038 |
-| R09 | [P08](phases/P08.md)；P04、P05 | P08-T01、P08-T02、P08-T03 評估器、調參、比較輸出 | `experiments/evaluate.py`、`config.py` 最終值 | P08-AC01、P08-AC02、P08-AC03 可重現、N/A 與失敗、實測結果 | P08-T01 核心測試通過 W0040；調參與實測未測 |
-| N06 | [P08](phases/P08.md)；P04、P05 | P08-T01 耗時與 FPS 統計 | 評估報表 | P08-AC02、P08-AC03 失敗耗時排除、分方法耗時 | 未測 |
+| R09 | [P08](phases/P08.md)；P04、P05 | P08-T01、P08-T02、P08-T03 評估器、調參、比較輸出 | `experiments/evaluate.py`、`scoring.py`、`pipelines.py`、`measurement.py`、`config.py` 最終值 | P08-AC01、P08-AC02、P08-AC03 可重現、N/A 與失敗、實測結果 | P08-AC01、P08-AC02 自動測試通過 W0044；實際影片調參與實測未測 |
+| N06 | [P08](phases/P08.md)；P04、P05 | P08-T01 耗時與 FPS 統計 | 評估報表 | P08-AC02、P08-AC03 失敗耗時排除、分方法耗時 | P08-AC02 失敗耗時排除與分方法耗時自動測試通過 W0044；P08-AC03 未測 |
 | R10 | [P09](phases/P09.md)；P08 | P09-T01、P09-T02、P09-T04 README、跨平台實測、展示準備 | README、展示錄影 | P09-AC01、P09-AC02 新環境離線分析、未實測標示 | 未測 |
 | N05 | [P09](phases/P09.md)；P07 | P09-T05 端到端回歸與繁中檢查 | 驗收紀錄 | P09-AC03、P09-AC04 全清單通過、錯誤訊息繁中 | 未測 |
 | N07 | [P09](phases/P09.md)；P02、P07 | P09-T02 斷網實測 | 驗收紀錄 | P09-AC01、P09-AC05 斷網分析、無外部請求 | 未測 |
@@ -439,6 +439,8 @@ P09 納入計畫書 §8.1 全部驗收清單：真實雙光流、錯誤訊息、
 
 ### 規格演進與實作證據
 
+- W0045：需求正文、驗收條件與階段順序不變；為 R09 的 P08-AC03 補上組長操作清單 `tests/manual/evaluation_checklist.md`，並更正 W0044 的平行效益數字，不影響實作。
+- W0044：R09、N06 需求正文與驗收條件不變；評估器原計分不符 R09 的單特徵比較與凍結 IoU ≥0.5，已重寫並更新目前實作、追溯證據與元件清單；W0041 選定的門檻撤回，P08-T02、P08-T03 重開，P08-AC03 仍待實際影片。
 - W0043：P08 報表補齊刪幀 MAE、凍結起迄誤差與 IoU、證據不足區間數、正常影片誤報比例及按修改長度彙總；窄測試 10/10 通過。完整合成 5／5調參批次約 10 分鐘仍未產生報表並已停止，P08-AC03 與人工驗收仍未完成。
 - W0042：P08 品質關卡全通過，修正 CT-001 消費端品質入口；377 pytest、199 Node、26 提供端契約、Ruff、格式與 Biome 均通過。完整合成 5／5調參批次於約 5 分鐘停止且未產生報表，P08-AC03 與人工驗收仍未完成。
 - W0041：P08-T02／P08-T03 以迷你合成資料完成調參與固定測試；調參選定 main_a，門檻已固化於 config.py，兩次測試報表排除耗時後逐欄相同，P08-AC01／P08-AC02 通過；P08-AC03 完整約 5／5來源與人工檢視仍未完成。

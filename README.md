@@ -1,6 +1,6 @@
 # FrameGuard｜監視器影片刪幀與凍結偵測系統
 
-> 狀態：開發中。環境檢查、光流比較、影片讀取、測試資料產生器與單片分析已可由命令列使用；網頁可選檔、分析、取消與回看結果；評估尚未實作，標示「待確認」者在對應階段完成前不可使用。最新進度見 [STATUS.md](docs/ai/STATUS.md)。
+> 狀態：開發中。環境檢查、光流比較、影片讀取、測試資料產生器與單片分析已可由命令列使用；網頁可選檔、分析、取消與回看結果；批次評估可執行，尚未以實際影片驗收；標示「待確認」者在對應階段完成前不可使用。最新進度見 [STATUS.md](docs/ai/STATUS.md)。
 
 ## 專案簡介
 
@@ -96,11 +96,16 @@ python3 docs/ai/quality.py
 
 網頁操作依[前端人工驗收清單](tests/manual/frontend_checklist.md)在桌面版 Chrome 與 Edge 驗收。
 
-批次評估待確認（P08 完成後可用）：
+批次評估先跑調參組選門檻，確定寫入設定後才跑測試組（P08 尚未以實際影片驗收）：
 
 ```sh
-python -m experiments.evaluate --dataset datasets/generated --split test --output experiments/output
+python -m experiments.evaluate --dataset datasets/generated --split tune --output experiments/output/tune
+python -m experiments.evaluate --dataset datasets/generated --split test --output experiments/output/test
 ```
+
+CPU 上每部影片可能需要數分鐘，畫面會顯示進度；中斷後用同一個輸出資料夾重跑，會從未完成的影片接續。
+
+實際影片的完整操作步驟見 [P08 實測與驗收清單](tests/manual/evaluation_checklist.md)。
 
 ### 產生測試資料
 

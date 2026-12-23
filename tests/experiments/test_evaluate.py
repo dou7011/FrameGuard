@@ -1,153 +1,297 @@
+import csv
+import json
 from pathlib import Path
 
-import experiments.evaluate as evaluate_module
-from experiments.evaluate import (
-    PIPELINE_NAMES,
-    EvaluationFailure,
-    MatchPair,
-    calculate_location_metrics,
-    calculate_metrics,
-    candidate_configs,
-    match_events,
-    select_pipeline,
-    summarize_failures,
-)
+import pytest
+
+from detectors.analyzer import AnalysisResult
+from detectors.errors import ERROR_MESSAGES, ErrorCode, VideoError
+from detectors.flow import ModelNotReadyError, is_raft_cache_ready
+from experiments import evaluate
+from experiments.evaluate import EvaluationError, evaluate_dataset, main
+from experiments.splits import Split
+from tests.experiments.scenes import Scene
+from tests.video_factory import paint_textured_walker, write_video
+
+METRIC_FILES = ("metrics.json", "metrics.csv", "cases.csv")
+DELETION = {"kind": "deletion", "frame": 60}
+FREEZE = {"kind": "freeze", "start_frame": 50, "end_frame_exclusive": 80}
+VERSIONS = {
+    "normal": (Scene(), 0, []),
+    "deletion_15": (Scene().jump(60), 15, [DELETION]),
+    "freeze_15": (Scene().freeze(50, 80), 15, [FREEZE]),
+}
 
 
-def test_pipeline_candidates_cover_baselines_and_main_rules() -> None:
-    assert PIPELINE_NAMES == (
-        "diff",
-        "ssim",
-        "farneback",
-        "raft_small",
-        "main_a",
-        "main_b",
-    )
+class FakeDataset:
+    def __init__(self, root: Path) -> None:
+        self.root = root
+        self.scenes: dict[str, Scene | BaseException] = {}
+        self.versions: list[dict[str, object]] = []
+        self.analyzed: list[str] = []
+        (root / "videos").mkdir(parents=True)
 
-    candidates = candidate_configs()
-    assert tuple(candidates) == PIPELINE_NAMES
-    assert candidates["main_a"] is not candidates["main_b"]
-
-
-def test_select_pipeline_uses_tune_only_and_picks_highest_f1() -> None:
-    report = {
-        "videos": [
+    def add(
+        self,
+        variant: str,
+        scene: Scene | BaseException | None = None,
+        split: Split = Split.TEST,
+        is_low_discernibility: bool = False,
+    ) -> str:
+        default_scene, length, events = VERSIONS[variant]
+        name = f"{split}{len(self.versions)}_{variant}.mp4"
+        self.scenes[name] = scene or default_scene
+        (self.root / "videos" / name).write_text(name, encoding="utf-8")
+        self.versions.append(
             {
-                "pipelines": {
-                    "diff": {"events": {"deletion": {"f1": 0.2}, "freeze": {"f1": 0.1}}},
-                    "main_a": {"events": {"deletion": {"f1": 0.8}, "freeze": {"f1": 0.6}}},
-                }
+                "file": f"videos/{name}",
+                "source_id": "source",
+                "split": str(split),
+                "variant": variant,
+                "is_low_discernibility": is_low_discernibility,
+                "modified_length": length,
+                "events": events,
             }
-        ]
-    }
+        )
+        return f"videos/{name}"
 
-    assert select_pipeline(report) == "main_a"
+    def analyze(self, path: Path) -> AnalysisResult:
+        self.analyzed.append(path.name)
+        scene = self.scenes[path.name]
+        if isinstance(scene, BaseException):
+            raise scene
+        return scene.analysis_result()
 
+    def run(self, output: str = "out", split: Split = Split.TEST) -> dict:
+        document = {"schema_version": 1, "seed": 42, "versions": self.versions}
+        (self.root / "annotations.json").write_text(json.dumps(document), encoding="utf-8")
+        evaluate_dataset(self.root, split, self.root / output, analyze=self.analyze)
+        return self.load(output, "metrics.json")
 
-def test_location_metrics_report_mae_and_iou() -> None:
-    pairs = (
-        MatchPair(kind="deletion", predicted=10, actual=13, matched=True),
-        MatchPair(kind="freeze", predicted=(100, 115), actual=(108, 123), matched=True),
-    )
+    def load(self, output: str, name: str) -> dict:
+        return json.loads((self.root / output / name).read_text(encoding="utf-8"))
 
-    assert calculate_location_metrics(pairs) == {
-        "deletion_mae_frames": 3.0,
-        "freeze_mean_iou": 7 / 23,
-        "freeze_mean_start_error": 8.0,
-        "freeze_mean_end_error": 8.0,
-    }
-
-
-def test_match_deletion_events_uses_one_to_one_three_frame_window() -> None:
-    pairs = match_events(
-        [{"kind": "deletion", "frame": 10}, {"kind": "deletion", "frame": 20}],
-        [{"kind": "deletion", "frame": 11}, {"kind": "deletion", "frame": 30}],
-        3,
-    )
-
-    assert pairs == (MatchPair(kind="deletion", predicted=10, actual=11, matched=True),)
+    def rows(self, name: str, output: str = "out") -> list[dict[str, str]]:
+        with (self.root / output / name).open(encoding="utf-8", newline="") as file:
+            return list(csv.DictReader(file))
 
 
-def test_match_freeze_events_requires_half_overlap() -> None:
-    pairs = match_events(
-        [{"kind": "freeze", "start_frame": 100, "end_frame_exclusive": 115}],
-        [{"kind": "freeze", "start_frame": 108, "end_frame_exclusive": 123}],
-        3,
-    )
-
-    assert pairs == (
-        MatchPair(
-            kind="freeze",
-            predicted=(100, 115),
-            actual=(108, 123),
-            matched=True,
-        ),
-    )
+@pytest.fixture
+def dataset(tmp_path: Path) -> FakeDataset:
+    return FakeDataset(tmp_path / "data")
 
 
-def test_calculate_metrics_returns_na_when_denominator_is_zero() -> None:
-    metrics = calculate_metrics(tp=0, fp=0, fn=0)
+def test_report_scores_each_pipeline_by_event_kind_and_variant(dataset: FakeDataset) -> None:
+    for variant in VERSIONS:
+        dataset.add(variant)
 
-    assert metrics == {"tp": 0, "fp": 0, "fn": 0, "precision": "N/A", "recall": "N/A", "f1": "N/A"}
+    pipelines = dataset.run()["pipelines"]
 
-
-def test_calculate_metrics_is_deterministic_for_standard_counts() -> None:
-    assert calculate_metrics(tp=4, fp=2, fn=1) == {
-        "tp": 4,
-        "fp": 2,
-        "fn": 1,
-        "precision": 2 / 3,
-        "recall": 4 / 5,
-        "f1": 8 / 11,
-    }
+    main_rule = pipelines["raft_small_ssim"]
+    assert main_rule["event_kind"] == "deletion"
+    assert (main_rule["overall"]["tp"], main_rule["overall"]["fp"]) == (1, 0)
+    assert main_rule["by_variant"]["deletion_15"]["f1"] == 1
+    assert main_rule["by_variant"]["freeze_15"]["f1"] == "N/A"
+    assert pipelines["freeze"]["by_variant"]["freeze_15"]["tp"] == 1
 
 
-def test_failed_video_is_listed_and_excluded_from_processing_average() -> None:
-    failures = (
-        EvaluationFailure(video="broken.mp4", error="ANALYSIS_FAILED"),
-        EvaluationFailure(video="missing.mp4", error="MODEL_NOT_READY"),
-    )
+def test_false_positive_in_normal_video_is_reported_as_ratio(dataset: FakeDataset) -> None:
+    dataset.add("normal")
+    dataset.add("normal", Scene().jump(60, "diff"))
 
-    rows = summarize_failures(failures)
+    pipelines = dataset.run()["pipelines"]
 
-    assert rows == (
-        {"video": "broken.mp4", "error": "ANALYSIS_FAILED"},
-        {"video": "missing.mp4", "error": "MODEL_NOT_READY"},
-    )
+    assert pipelines["diff"]["normal_false_positive_ratio"] == 0.5
+    assert pipelines["ssim"]["normal_false_positive_ratio"] == 0
+    assert pipelines["diff"]["overall"]["fp"] == 1
 
 
-def test_dataset_video_path_preserves_p04_relative_folder(
-    tmp_path: Path,
-    monkeypatch,
+def test_normal_ratio_without_normal_videos_is_not_applicable(dataset: FakeDataset) -> None:
+    dataset.add("deletion_15")
+
+    pipelines = dataset.run()["pipelines"]
+
+    assert pipelines["diff"]["normal_false_positive_ratio"] == "N/A"
+
+
+def test_insufficient_evidence_counts_as_a_miss(dataset: FakeDataset) -> None:
+    dataset.add("freeze_15", Scene().still())
+    dataset.add("normal")
+
+    metrics = dataset.run()
+
+    assert metrics["pipelines"]["freeze"]["overall"]["fn"] == 1
+    assert metrics["pipelines"]["freeze"]["overall"]["tp"] == 0
+    assert metrics["insufficient_evidence_ratio"] == 0.5
+
+
+def test_failed_video_is_listed_and_excluded_from_processing_speed(dataset: FakeDataset) -> None:
+    dataset.add("deletion_15")
+    failed = dataset.add("deletion_15", VideoError(ErrorCode.DECODE_FAILED))
+
+    metrics = dataset.run()
+
+    assert metrics["failures"] == [
+        {
+            "file": failed,
+            "variant": "deletion_15",
+            "event_count": 1,
+            "message": ERROR_MESSAGES[ErrorCode.DECODE_FAILED],
+        }
+    ]
+    assert (metrics["video_count"], metrics["analyzed_count"]) == (2, 1)
+    timing = dataset.load("out", "timing.json")
+    assert timing["analysis_fps"] == 120 / 10
+    assert [video["file"] for video in timing["videos"]] != [failed]
+    assert len(timing["videos"]) == 1
+
+
+def test_timing_lists_both_flows_hardware_and_resolution(dataset: FakeDataset) -> None:
+    dataset.add("normal")
+
+    dataset.run()
+
+    timing = dataset.load("out", "timing.json")
+    assert timing["hardware"]["processor"]
+    assert timing["flows"]["farneback"] == {"elapsed_s": 2.0, "pairs_per_second": 119 / 2}
+    assert timing["flows"]["raft_small"]["elapsed_s"] == 2.0
+    assert timing["videos"][0]["analysis_size"] == "64x48"
+    assert timing["videos"][0]["device"] == "cpu"
+
+
+def test_cases_list_false_positives_and_misses(dataset: FakeDataset) -> None:
+    missed = dataset.add("deletion_15", Scene())
+    wrong = dataset.add("normal", Scene().jump(60, "diff"))
+
+    dataset.run()
+
+    cases = [
+        (row["pipeline"], row["file"], row["outcome"], row["start_frame"])
+        for row in dataset.rows("cases.csv")
+    ]
+    assert ("raft_small_ssim", missed, "miss", "60") in cases
+    assert ("diff", wrong, "false_positive", "60") in cases
+    assert ("ssim", wrong, "false_positive", "60") not in cases
+
+
+def test_low_discernibility_versions_are_listed_and_still_scored(dataset: FakeDataset) -> None:
+    faint = dataset.add("deletion_15", Scene(), is_low_discernibility=True)
+
+    metrics = dataset.run()
+
+    assert metrics["low_discernibility_files"] == [faint]
+    assert metrics["pipelines"]["diff"]["overall"]["fn"] == 1
+
+
+def test_only_requested_split_is_analyzed(dataset: FakeDataset) -> None:
+    dataset.add("normal", split=Split.TUNE)
+    dataset.add("normal", split=Split.TEST)
+
+    dataset.run()
+
+    assert dataset.analyzed == ["test1_normal.mp4"]
+
+
+def test_tuning_report_is_written_only_for_the_tuning_split(dataset: FakeDataset) -> None:
+    for split in Split:
+        dataset.add("deletion_15", split=split)
+        dataset.add("freeze_15", split=split)
+
+    dataset.run("tune", Split.TUNE)
+    dataset.run("test", Split.TEST)
+
+    tuning = dataset.load("tune", "tuning.json")
+    assert {"selected", "trials"} <= tuning.keys()
+    assert "raft_small_min_delta" in tuning["selected"]["detection"]
+    assert not (dataset.root / "test" / "tuning.json").exists()
+    assert dataset.load("test", "metrics.json")["settings"]["detection"]["raft_small_min_delta"]
+
+
+def test_metric_files_are_identical_across_separate_runs(dataset: FakeDataset) -> None:
+    for variant in VERSIONS:
+        dataset.add(variant)
+
+    dataset.run("first")
+    dataset.run("second")
+
+    for name in METRIC_FILES:
+        first, second = (dataset.root / run / name for run in ("first", "second"))
+        assert first.read_bytes() == second.read_bytes()
+
+
+def test_interrupted_run_continues_from_measured_videos(dataset: FakeDataset) -> None:
+    dataset.add("normal")
+    dataset.add("normal", KeyboardInterrupt())
+    with pytest.raises(KeyboardInterrupt):
+        dataset.run()
+    dataset.scenes["test1_normal.mp4"] = Scene()
+
+    dataset.run()
+
+    assert dataset.analyzed.count("test0_normal.mp4") == 1
+
+
+def test_nothing_is_written_outside_the_output_folder(dataset: FakeDataset) -> None:
+    dataset.add("normal")
+    before = {path for path in dataset.root.rglob("*") if path.is_file()}
+
+    dataset.run()
+
+    created = {path for path in dataset.root.rglob("*") if path.is_file()} - before
+    created -= {dataset.root / "annotations.json"}
+    assert created
+    assert all(path.is_relative_to(dataset.root / "out") for path in created)
+
+
+def test_missing_model_stops_the_run(dataset: FakeDataset) -> None:
+    dataset.add("normal", ModelNotReadyError("MODEL_NOT_READY"))
+    dataset.add("normal")
+
+    with pytest.raises(ModelNotReadyError):
+        dataset.run()
+
+    assert len(dataset.analyzed) == 1
+
+
+def test_empty_split_is_rejected(dataset: FakeDataset) -> None:
+    dataset.add("normal", split=Split.TUNE)
+
+    with pytest.raises(EvaluationError):
+        dataset.run()
+
+
+def test_missing_dataset_exits_with_a_chinese_message(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    (tmp_path / "annotations.json").write_text(
-        '{"seed":42,"versions":[{"file":"videos/source.mp4","split":"test","events":[]}]}',
-        encoding="utf-8",
-    )
-    received: list[Path] = []
+    arguments = ["--dataset", str(tmp_path / "none"), "--split", "test"]
 
-    def fake_evaluate(video_path: Path, actual_events, pipeline_names):
-        received.append(video_path)
-        return {"video": "source.mp4", "failures": (), "elapsed_s": 0.0}
-
-    monkeypatch.setattr(evaluate_module, "evaluate_video", fake_evaluate)
-
-    evaluate_module.evaluate_dataset(tmp_path, "test", tmp_path / "output")
-
-    assert received == [tmp_path / "videos/source.mp4"]
+    assert main([*arguments, "--output", str(tmp_path / "out")]) == 1
+    assert "annotations.json" in capsys.readouterr().err
+    assert not (tmp_path / "out").exists()
 
 
-def test_undetermined_freeze_is_not_counted_as_correct(tmp_path: Path) -> None:
-    predicted = [{"kind": "freeze", "start_frame": 100, "end_frame_exclusive": 115}]
-    actual = [{"kind": "freeze", "start_frame": 100, "end_frame_exclusive": 115}]
+@pytest.mark.real_raft
+def test_real_analysis_gives_identical_metrics_twice(tmp_path: Path) -> None:
+    if not is_raft_cache_ready():
+        pytest.skip("RAFT Small 權重尚未準備")
+    dataset = tmp_path / "data"
+    (dataset / "videos").mkdir(parents=True)
+    write_video(dataset / "videos" / "clip.mp4", 40, size=(128, 128), paint=paint_textured_walker)
+    version = {
+        "file": "videos/clip.mp4",
+        "split": "test",
+        "variant": "normal",
+        "is_low_discernibility": False,
+        "modified_length": 0,
+        "events": [],
+    }
+    document = {"schema_version": 1, "seed": 42, "versions": [version]}
+    (dataset / "annotations.json").write_text(json.dumps(document), encoding="utf-8")
 
-    pairs = match_events(predicted, actual, 3, undetermined=predicted)
+    for run in ("first", "second"):
+        evaluate.evaluate_dataset(dataset, Split.TEST, tmp_path / run)
 
-    assert pairs == (
-        MatchPair(
-            kind="freeze",
-            predicted=(100, 115),
-            actual=(100, 115),
-            matched=False,
-        ),
-    )
+    for name in METRIC_FILES:
+        assert (tmp_path / "first" / name).read_bytes() == (tmp_path / "second" / name).read_bytes()
+    metrics = json.loads((tmp_path / "first" / "metrics.json").read_text(encoding="utf-8"))
+    assert metrics["analyzed_count"] == 1

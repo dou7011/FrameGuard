@@ -31,23 +31,7 @@
     {
       "name": "CT-001 消費端",
       "cwd": ".",
-      "argv": [
-        "node",
-        "--test",
-        "tests/js/app.test.js",
-        "tests/js/charts.test.js",
-        "tests/js/controls.test.js",
-        "tests/js/ct001.test.js",
-        "tests/js/events.test.js",
-        "tests/js/labels.test.js",
-        "tests/js/ndjson.test.js",
-        "tests/js/player.test.js",
-        "tests/js/results.test.js",
-        "tests/js/session.test.js",
-        "tests/js/smoke.test.js",
-        "tests/js/snapshots.test.js",
-        "tests/js/timeline.test.js"
-      ]
+      "argv": ["node", "--test", "tests/js/*.test.js"]
     },
     {
       "name": "CT-001 提供端",

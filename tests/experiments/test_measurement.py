@@ -1,0 +1,78 @@
+from pathlib import Path
+
+import pytest
+
+from detectors.analyzer import AnalysisResult
+from detectors.errors import ErrorCode, VideoError
+from experiments import measurement
+from experiments.measurement import MeasuredVideo, MeasurementCache
+from tests.experiments.scenes import Scene
+
+
+class CountingAnalyzer:
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def __call__(self, path: Path) -> AnalysisResult:
+        self.calls += 1
+        return Scene().jump(60).analysis_result()
+
+
+@pytest.fixture
+def video(tmp_path: Path) -> Path:
+    path = tmp_path / "clip.mp4"
+    path.write_bytes(b"video")
+    return path
+
+
+def test_measured_video_is_reused_without_analyzing_again(tmp_path: Path, video: Path) -> None:
+    analyze = CountingAnalyzer()
+
+    first = MeasurementCache(tmp_path / "cache", analyze).measure(video)
+    second = MeasurementCache(tmp_path / "cache", analyze).measure(video)
+
+    assert analyze.calls == 1
+    assert first == second == MeasuredVideo.from_result(Scene().jump(60).analysis_result())
+
+
+def test_changed_video_content_is_measured_again(tmp_path: Path, video: Path) -> None:
+    analyze = CountingAnalyzer()
+    cache = MeasurementCache(tmp_path / "cache", analyze)
+    cache.measure(video)
+    video.write_bytes(b"other")
+
+    cache.measure(video)
+
+    assert analyze.calls == 2
+
+
+def test_changed_measurement_code_invalidates_the_cache(
+    tmp_path: Path, video: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    analyze = CountingAnalyzer()
+    MeasurementCache(tmp_path / "cache", analyze).measure(video)
+    monkeypatch.setattr(measurement, "measurement_version", lambda: "changed")
+
+    MeasurementCache(tmp_path / "cache", analyze).measure(video)
+
+    assert analyze.calls == 2
+
+
+def test_interrupted_cache_file_is_measured_again(tmp_path: Path, video: Path) -> None:
+    analyze = CountingAnalyzer()
+    MeasurementCache(tmp_path / "cache", analyze).measure(video)
+    next((tmp_path / "cache").glob("*.json")).write_text('{"width": 64', encoding="utf-8")
+
+    MeasurementCache(tmp_path / "cache", analyze).measure(video)
+
+    assert analyze.calls == 2
+
+
+def test_failed_analysis_is_not_cached(tmp_path: Path, video: Path) -> None:
+    def fail(path: Path) -> AnalysisResult:
+        raise VideoError(ErrorCode.DECODE_FAILED)
+
+    with pytest.raises(VideoError):
+        MeasurementCache(tmp_path / "cache", fail).measure(video)
+
+    assert list((tmp_path / "cache").glob("*")) == []

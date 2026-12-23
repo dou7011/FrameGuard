@@ -1,0 +1,100 @@
+import hashlib
+import json
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import asdict, dataclass
+from functools import cache
+from importlib.metadata import version
+from pathlib import Path
+
+import detectors
+from detectors.analyzer import AnalysisResult
+from detectors.events import FeatureSeries, Method
+
+MEASUREMENT_PACKAGES = ("av", "numpy", "opencv-python-headless", "torch", "torchvision")
+MEASUREMENT_MODULES = ("analyzer.py", "features.py", "flow.py", "limits.py", "mp4.py", "video.py")
+
+
+@dataclass(frozen=True)
+class MeasuredVideo:
+    width: int
+    height: int
+    frame_count: int
+    duration_s: float
+    pts_s: Sequence[float]
+    diff: Sequence[float]
+    ssim: Sequence[float]
+    motions: Mapping[Method, Sequence[float]]
+    flow_elapsed_s: Mapping[Method, float]
+    total_analysis_s: float
+    device: str
+
+    @property
+    def features(self) -> FeatureSeries:
+        return FeatureSeries(self.diff, self.ssim, self.motions)
+
+    @classmethod
+    def from_result(cls, result: AnalysisResult) -> "MeasuredVideo":
+        return cls(
+            width=result.video.width,
+            height=result.video.height,
+            frame_count=result.video.frame_count,
+            duration_s=result.video.duration_s,
+            pts_s=list(result.video.pts_s),
+            diff=list(result.shared.diff),
+            ssim=list(result.shared.ssim),
+            motions={method: list(item.motion) for method, item in result.methods.items()},
+            flow_elapsed_s={method: item.flow_elapsed_s for method, item in result.methods.items()},
+            total_analysis_s=result.timing.total_analysis_s,
+            device=result.methods[Method.RAFT_SMALL].device,
+        )
+
+    @classmethod
+    def from_document(cls, document: Mapping[str, object]) -> "MeasuredVideo":
+        by_method = {
+            name: {Method(method): value for method, value in document[name].items()}
+            for name in ("motions", "flow_elapsed_s")
+        }
+        return cls(**{**document, **by_method})
+
+
+@cache
+def measurement_version() -> str:
+    digest = hashlib.sha256()
+    folder = Path(detectors.__file__).parent
+    for name in MEASUREMENT_MODULES:
+        digest.update((folder / name).read_bytes())
+    for package in MEASUREMENT_PACKAGES:
+        digest.update(f"{package}={version(package)}".encode())
+    return digest.hexdigest()
+
+
+class MeasurementCache:
+    def __init__(self, folder: Path, analyze: Callable[[Path], AnalysisResult]) -> None:
+        self.folder = folder
+        self.analyze = analyze
+
+    def measure(self, path: Path) -> MeasuredVideo:
+        cached_path = self.folder / f"{self._key(path)}.json"
+        cached = self._load(cached_path)
+        if cached:
+            return cached
+        measured = MeasuredVideo.from_result(self.analyze(path))
+        self._save(cached_path, measured)
+        return measured
+
+    def _key(self, path: Path) -> str:
+        with path.open("rb") as file:
+            content = hashlib.file_digest(file, "sha256").hexdigest()
+        return hashlib.sha256(f"{content}:{measurement_version()}".encode()).hexdigest()
+
+    def _load(self, path: Path) -> MeasuredVideo | None:
+        if not path.is_file():
+            return None
+        try:
+            return MeasuredVideo.from_document(json.loads(path.read_text(encoding="utf-8")))
+        except (json.JSONDecodeError, KeyError, TypeError):
+            return None
+
+    def _save(self, path: Path, measured: MeasuredVideo) -> None:
+        self.folder.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(asdict(measured), allow_nan=False), encoding="utf-8")
