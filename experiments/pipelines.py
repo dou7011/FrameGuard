@@ -4,15 +4,20 @@ from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from itertools import product
 
+import numpy as np
+
 from config import DEFAULT_CONFIG, DetectionConfig
 from detectors.events import (
+    Baseline,
     DetectionResult,
     EventKind,
     IntervalEvent,
     LowChangeLimits,
     Method,
     Status,
+    build_baseline,
     detect_events,
+    find_deletion_frames,
     find_freezes,
     find_spike_frames,
 )
@@ -25,6 +30,8 @@ THRESHOLD_DECIMALS = 6
 
 
 OnTrial = Callable[[int, int], None]
+Boundaries = Mapping[int, set[int]]
+Baselines = Mapping[int, Baseline]
 
 
 class Pipeline(StrEnum):
@@ -123,12 +130,20 @@ class _Trial:
         }
 
 
-def _run_core(video: MeasuredVideo, config: DetectionConfig) -> DetectionResult:
-    return detect_events(video.features, video.pts_s, video.duration_s, config)
-
-
 def _to_freeze_spans(events: Iterable[IntervalEvent]) -> tuple[Span, ...]:
     return tuple((event.start_frame, event.end_frame_exclusive) for event in events)
+
+
+def _freeze_spans(
+    video: MeasuredVideo, config: DetectionConfig, limits: LowChangeLimits
+) -> tuple[Span, ...]:
+    return _to_freeze_spans(
+        find_freezes(video.features, video.pts_s, video.duration_s, config, limits)
+    )
+
+
+def _main_freeze_spans(video: MeasuredVideo, config: DetectionConfig) -> tuple[Span, ...]:
+    return _freeze_spans(video, config, LowChangeLimits.from_config(config))
 
 
 def _low_change_limits(
@@ -142,10 +157,11 @@ def _low_change_limits(
 def _freeze_baseline_spans(
     video: MeasuredVideo, pipeline: Pipeline, limit: float, config: DetectionConfig
 ) -> tuple[Span, ...]:
-    limits = _low_change_limits(pipeline, limit, config)
-    return _to_freeze_spans(
-        find_freezes(video.features, video.pts_s, video.duration_s, config, limits)
-    )
+    return _freeze_spans(video, config, _low_change_limits(pipeline, limit, config))
+
+
+def _boundary_frames(freezes: Iterable[Span]) -> set[int]:
+    return {frame for span in freezes for frame in span}
 
 
 def _to_deletion_spans(frames: Iterable[int]) -> tuple[Span, ...]:
@@ -168,19 +184,19 @@ def _baseline_spans(
     video: MeasuredVideo,
     pipeline: Pipeline,
     min_delta: float,
-    freezes: Iterable[Span],
+    boundary_frames: set[int],
     config: DetectionConfig,
 ) -> tuple[Span, ...]:
-    boundary_frames = {frame for span in freezes for frame in span}
     values = _baseline_values(video, pipeline)
     return _to_deletion_spans(find_spike_frames(values, min_delta, boundary_frames, config))
 
 
 def detect(video: MeasuredVideo, settings: Settings) -> Detection:
-    result = _run_core(video, settings.detection)
+    result = detect_events(video.features, video.pts_s, video.duration_s, settings.detection)
     freezes = _to_freeze_spans(result.freeze_events)
+    boundary_frames = _boundary_frames(freezes)
     baselines = {
-        pipeline: _baseline_spans(video, pipeline, min_delta, freezes, settings.detection)
+        pipeline: _baseline_spans(video, pipeline, min_delta, boundary_frames, settings.detection)
         for pipeline, min_delta in settings.baseline_min_deltas.items()
     }
     main_rules = {
@@ -234,9 +250,13 @@ class _Tuner:
 
     def run(self) -> TuningResult:
         config = self._tune_freeze(self.initial.detection)
-        config = self._tune_main_rules(config)
+        boundaries = {
+            id(video.measured): _boundary_frames(_main_freeze_spans(video.measured, config))
+            for video in self.videos
+        }
+        config = self._tune_main_rules(config, boundaries)
         freeze_baselines = self._tune_freeze_baselines(config)
-        baselines = self._tune_baselines(config)
+        baselines = self._tune_baselines(config, boundaries)
         config = replace(config, diff_min_delta=baselines[Pipeline.DIFF])
         return TuningResult(
             Settings(config, baselines, freeze_baselines),
@@ -279,9 +299,7 @@ class _Tuner:
                     Pipeline.FREEZE,
                     scales,
                     thresholds,
-                    lambda video, candidate=candidate: _to_freeze_spans(
-                        _run_core(video, candidate).freeze_events
-                    ),
+                    lambda video, candidate=candidate: _main_freeze_spans(video, candidate),
                 )
             )
         return replace(config, **max(trials, key=lambda trial: trial.rank).thresholds)
@@ -309,45 +327,67 @@ class _Tuner:
             chosen[pipeline] = max(trials, key=lambda trial: trial.rank).thresholds["limit"]
         return chosen
 
-    def _tune_main_rules(self, config: DetectionConfig) -> DetectionConfig:
-        best_pairs = [self._best_flows_for(config, scale) for scale in DELTA_SCALES]
+    def _build_baselines(
+        self, pipeline: Pipeline, min_delta: float, config: DetectionConfig
+    ) -> Baselines:
+        return {
+            id(video.measured): build_baseline(
+                np.array(_baseline_values(video.measured, pipeline), dtype=float), min_delta, config
+            )
+            for video in self.videos
+        }
+
+    def _tune_main_rules(self, config: DetectionConfig, boundaries: Boundaries) -> DetectionConfig:
+        motions = {
+            (method, scale): self._build_baselines(
+                Pipeline(method), _scaled(getattr(config, name), scale), config
+            )
+            for method, name in FLOW_DELTA_FIELDS.items()
+            for scale in DELTA_SCALES
+        }
+        best_pairs = [
+            self._best_flows_for(config, scale, motions, boundaries) for scale in DELTA_SCALES
+        ]
         best_pair = max(
             best_pairs, key=lambda pair: tuple(map(sum, zip(*(t.rank for t in pair), strict=True)))
         )
         chosen = {name: value for trial in best_pair for name, value in trial.thresholds.items()}
         return replace(config, **chosen)
 
-    def _best_flows_for(self, config: DetectionConfig, ssim_scale: float) -> list[_Trial]:
+    def _best_flows_for(
+        self,
+        config: DetectionConfig,
+        ssim_scale: float,
+        motions: Mapping[tuple[Method, float], Baselines],
+        boundaries: Boundaries,
+    ) -> list[_Trial]:
         ssim_delta = _scaled(config.ssim_loss_min_delta, ssim_scale)
+        ssim_losses = self._build_baselines(Pipeline.SSIM, ssim_delta, config)
         trials: dict[Pipeline, list[_Trial]] = {pipeline: [] for pipeline in MAIN_RULES}
         for flow_scale in DELTA_SCALES:
-            flow_deltas = {
-                name: _scaled(getattr(config, name), flow_scale)
-                for name in FLOW_DELTA_FIELDS.values()
-            }
-            candidate = replace(config, ssim_loss_min_delta=ssim_delta, **flow_deltas)
-            results = {
-                id(video.measured): _run_core(video.measured, candidate) for video in self.videos
-            }
             for pipeline, method in MAIN_RULES.items():
                 name = FLOW_DELTA_FIELDS[method]
+                flow_delta = _scaled(getattr(config, name), flow_scale)
                 trials[pipeline].append(
                     self._try(
                         pipeline,
                         (ssim_scale, flow_scale),
-                        {"ssim_loss_min_delta": ssim_delta, name: flow_deltas[name]},
-                        lambda video, results=results, method=method: _main_rule_spans(
-                            results[id(video)], method
+                        {"ssim_loss_min_delta": ssim_delta, name: flow_delta},
+                        lambda video, motion=motions[method, flow_scale]: _to_deletion_spans(
+                            find_deletion_frames(
+                                ssim_losses[id(video)],
+                                motion[id(video)],
+                                boundaries[id(video)],
+                                config,
+                            )
                         ),
                     )
                 )
         return [max(options, key=lambda trial: trial.rank) for options in trials.values()]
 
-    def _tune_baselines(self, config: DetectionConfig) -> dict[Pipeline, float]:
-        freezes = {
-            id(video.measured): _to_freeze_spans(_run_core(video.measured, config).freeze_events)
-            for video in self.videos
-        }
+    def _tune_baselines(
+        self, config: DetectionConfig, boundaries: Boundaries
+    ) -> dict[Pipeline, float]:
         chosen = {}
         for pipeline, initial_delta in self.initial.baseline_min_deltas.items():
             trials = []
@@ -359,7 +399,7 @@ class _Tuner:
                         (scale,),
                         {"min_delta": delta},
                         lambda video, pipeline=pipeline, delta=delta: _baseline_spans(
-                            video, pipeline, delta, freezes[id(video)], config
+                            video, pipeline, delta, boundaries[id(video)], config
                         ),
                     )
                 )

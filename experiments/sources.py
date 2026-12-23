@@ -1,4 +1,3 @@
-import hashlib
 from collections.abc import Sequence
 from dataclasses import dataclass
 from itertools import pairwise
@@ -9,6 +8,7 @@ import numpy as np
 from detectors.errors import ErrorCode, VideoError
 from detectors.video import VideoInfo, iter_frames, probe_video
 from experiments.edits import has_visible_change
+from experiments.files import hash_file
 from experiments.reasons import Reason, ReasonCode
 
 SOURCE_ID_LENGTH = 12
@@ -35,9 +35,7 @@ def load_grays(path: Path) -> list[np.ndarray]:
 
 
 def inspect_source(path: Path) -> Source:
-    with path.open("rb") as file:
-        digest = hashlib.file_digest(file, "sha256").hexdigest()
-    return Source(path, digest[:SOURCE_ID_LENGTH], probe_video(path))
+    return Source(path, hash_file(path)[:SOURCE_ID_LENGTH], probe_video(path))
 
 
 def load_source_frames(source: Source) -> SourceFrames:

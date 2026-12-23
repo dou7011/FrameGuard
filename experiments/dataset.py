@@ -48,6 +48,7 @@ class Version:
     status: VersionStatus
     file: str | None = None
     frame_count: int | None = None
+    sha256: str | None = None
     edit: Edit | None = None
     placement_issue: ReasonCode | None = None
     is_position_confirmed: bool | None = None
@@ -76,6 +77,7 @@ class Version:
             "variant": self.variant.name,
             "fps": self.source.info.fps,
             "frame_count": self.frame_count,
+            "sha256": self.sha256,
             "is_low_discernibility": self.is_low_discernibility,
         }
 

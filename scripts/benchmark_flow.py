@@ -2,30 +2,21 @@ import argparse
 import json
 import sys
 import time
+from pathlib import Path
 
-import cv2
 import torch
 
 from detectors.flow import RaftRunner, compute_farneback
+from detectors.video import iter_frames
 
 
-def benchmark(video_path: str) -> dict[str, object]:
-    capture = cv2.VideoCapture(video_path)
-    if not capture.isOpened():
-        raise ValueError("無法開啟指定短片")
-
-    frames: list = []
-    while True:
-        success, frame = capture.read()
-        if not success:
-            break
-        frames.append(cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY))
-    capture.release()
+def benchmark(video_path: Path) -> dict[str, object]:
+    frames = list(iter_frames(video_path))
     if len(frames) < 2:
         raise ValueError("短片至少需要兩個影格")
 
     load_started = time.perf_counter()
-    runner = RaftRunner(device="cuda" if torch.cuda.is_available() else "cpu")
+    runner = RaftRunner()
     model_load_seconds = time.perf_counter() - load_started
 
     farneback_values: list[float] = []
@@ -34,11 +25,11 @@ def benchmark(video_path: str) -> dict[str, object]:
     raft_elapsed = 0.0
     for previous, current in zip(frames, frames[1:], strict=False):
         farneback_started = time.perf_counter()
-        farneback_values.append(compute_farneback(previous, current))
+        farneback_values.append(compute_farneback(previous.gray, current.gray))
         farneback_elapsed += time.perf_counter() - farneback_started
 
         raft_started = time.perf_counter()
-        raft_values.append(runner.compute(previous, current))
+        raft_values.append(runner.compute(previous.rgb, current.rgb))
         if runner.device.type == "cuda":
             torch.cuda.synchronize()
         raft_elapsed += time.perf_counter() - raft_started
@@ -61,7 +52,7 @@ def benchmark(video_path: str) -> dict[str, object]:
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("video")
+    parser.add_argument("video", type=Path)
     args = parser.parse_args()
     try:
         print(json.dumps(benchmark(args.video), ensure_ascii=False))

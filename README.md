@@ -110,7 +110,7 @@ pip-audit -r requirements-dev.txt
 
 ```sh
 python -m experiments.evaluate --dataset datasets/generated --split tune --output experiments/output/tune
-python -m experiments.evaluate --dataset datasets/generated --split test --output experiments/output/test
+python -m experiments.evaluate --dataset datasets/generated --split test --output experiments/output/test --tuning experiments/output/tune/tuning.json
 ```
 
 CPU 上每部影片可能需要數分鐘，畫面會顯示進度；中斷後用同一個輸出資料夾重跑，會從未完成的影片接續。
@@ -127,7 +127,7 @@ python -m experiments.frame_clips --output datasets/frame_clips
 ```
 
 - 每個來源產生正常、刪 5／15／30 幀、凍結 15／30／60 幀共 7 版，統一移除音訊並以相同參數重新編碼。
-- `annotations.json` 是答案，只供評估使用；`manifest.json` 記錄種子、來源、分組、影格數，以及未產生或驗證失敗的原因。
+- `annotations.json` 是答案，只供評估使用，並記錄每部影片的 SHA-256；評估前內容不符的影片會列為失敗，不計分；`manifest.json` 記錄種子、來源、分組、影格數，以及未產生或驗證失敗的原因。
 - 輸出資料夾必須是新的或空的。`--tune-sources` 指定調參組來源數，預設 5，最多為可用來源的一半；實際數量記在 `manifest.json` 的 `splits`。
 - 來源至少要有「修改長度＋32」幀才能產生該版本，例如凍結 60 幀需要 92 幀。
 - 選位優先採用前後都有活動且看得出變化的位置，其次是看得出變化的位置；所有位置都看不出變化時才標 `is_low_discernibility`，例如全靜止的影片。未採用最佳位置的原因記在 `manifest.json` 的 `placement_issue`。

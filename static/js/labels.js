@@ -59,7 +59,9 @@ const FEATURE_TEXT = new Map([
 	["similar_frame_count", "相似影格數"],
 	["max_diff", "最大平均絕對差"],
 	["min_ssim", "最低 SSIM"],
+	["valid_pairs_before", "之前可比較的影格組"],
 	["active_pairs_before", "之前有活動的影格組"],
+	["valid_pairs_after", "之後可比較的影格組"],
 	["active_pairs_after", "之後有活動的影格組"],
 ]);
 

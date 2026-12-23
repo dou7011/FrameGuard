@@ -15,6 +15,7 @@ from detectors.video import iter_full_size_images
 from experiments.dataset import VARIANTS, Dataset, Variant, Version, VersionStatus
 from experiments.edits import source_indices
 from experiments.encoding import encode_h264
+from experiments.files import hash_file
 from experiments.placement import Placement, choose_placement
 from experiments.reasons import OUTPUT_FILE_ADVICE, Reason, ReasonCode
 from experiments.sources import (
@@ -88,6 +89,7 @@ def _create_version(
         VersionStatus.VERIFICATION_FAILED if verification.mismatch else VersionStatus.GENERATED,
         file=file_name,
         frame_count=len(indices),
+        sha256=hash_file(path),
         edit=edit,
         placement_issue=placement_issue,
         is_position_confirmed=verification.is_position_confirmed,

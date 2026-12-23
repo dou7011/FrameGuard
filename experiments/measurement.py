@@ -10,6 +10,7 @@ import detectors
 from detectors.analyzer import AnalysisResult
 from detectors.events import FeatureSeries, Method
 from experiments.environment import Hardware, current_hardware
+from experiments.files import hash_file
 
 MEASUREMENT_PACKAGES = ("av", "numpy", "opencv-python-headless", "torch", "torchvision")
 MEASUREMENT_MODULES = ("analyzer.py", "features.py", "flow.py", "limits.py", "mp4.py", "video.py")
@@ -95,9 +96,7 @@ class MeasurementCache:
         return measured
 
     def _key(self, path: Path) -> str:
-        with path.open("rb") as file:
-            content = hashlib.file_digest(file, "sha256").hexdigest()
-        return hashlib.sha256(f"{content}:{measurement_version()}".encode()).hexdigest()
+        return hashlib.sha256(f"{hash_file(path)}:{measurement_version()}".encode()).hexdigest()
 
     def _load(self, path: Path) -> MeasuredVideo | None:
         if not path.is_file():

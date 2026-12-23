@@ -1,19 +1,24 @@
 import csv
+import hashlib
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
+from config import DetectionConfig
 from detectors.analyzer import AnalysisResult
 from detectors.errors import ERROR_MESSAGES, ErrorCode, VideoError
 from detectors.flow import ModelNotReadyError, is_raft_cache_ready
 from experiments import evaluate, measurement
 from experiments.environment import Hardware
 from experiments.evaluate import EvaluationError, evaluate_dataset, main
+from experiments.pipelines import FIXED_SETTINGS, Pipeline, Settings
 from experiments.splits import Split
 from tests.experiments.scenes import Scene
 from tests.video_factory import paint_textured_walker, write_video
 
+FRAME_COUNT = Scene().frame_count
 METRIC_FILES = ("metrics.json", "metrics.csv", "cases.csv")
 DELETION = {"kind": "deletion", "frame": 60}
 FREEZE = {"kind": "freeze", "start_frame": 50, "end_frame_exclusive": 80}
@@ -51,6 +56,8 @@ class FakeDataset:
                 "variant": variant,
                 "is_low_discernibility": is_low_discernibility,
                 "modified_length": length,
+                "frame_count": FRAME_COUNT,
+                "sha256": hashlib.sha256(name.encode()).hexdigest(),
                 "events": events,
             }
         )
@@ -63,10 +70,17 @@ class FakeDataset:
             raise scene
         return scene.analysis_result()
 
-    def run(self, output: str = "out", split: Split = Split.TEST) -> dict:
+    def run(
+        self,
+        output: str = "out",
+        split: Split = Split.TEST,
+        settings: Settings = FIXED_SETTINGS,
+        tuning: str | None = None,
+    ) -> dict:
         document = {"schema_version": 1, "seed": 42, "versions": self.versions}
         (self.root / "annotations.json").write_text(json.dumps(document), encoding="utf-8")
-        evaluate_dataset(self.root, split, self.root / output, analyze=self.analyze)
+        tuning_path = self.root / tuning / "tuning.json" if tuning else None
+        evaluate_dataset(self.root, split, self.root / output, settings, self.analyze, tuning_path)
         return self.load(output, "metrics.json")
 
     def load(self, output: str, name: str) -> dict:
@@ -160,6 +174,34 @@ def test_failed_video_is_listed_and_excluded_from_processing_speed(dataset: Fake
     assert [group["analysis_fps"] for group in timing["groups"]] == [120 / 10]
     assert [video["file"] for video in timing["videos"]] != [failed]
     assert len(timing["videos"]) == 1
+
+
+def test_swapped_videos_of_equal_length_are_failures_without_analysis(
+    dataset: FakeDataset,
+) -> None:
+    dataset.add("deletion_15")
+    swapped = [dataset.add("normal"), dataset.add("freeze_15")]
+    first, second = (dataset.root / name for name in swapped)
+    first_content, second_content = first.read_bytes(), second.read_bytes()
+    first.write_bytes(second_content)
+    second.write_bytes(first_content)
+
+    metrics = dataset.run()
+
+    assert [failure["file"] for failure in metrics["failures"]] == swapped
+    assert all("與標註不同" in failure["message"] for failure in metrics["failures"])
+    assert dataset.analyzed == ["test0_deletion_15.mp4"]
+    assert metrics["pipelines"]["raft_small_ssim"]["overall"]["tp"] == 1
+
+
+def test_missing_video_is_a_failure(dataset: FakeDataset) -> None:
+    dataset.add("deletion_15")
+    missing = dataset.add("normal")
+    (dataset.root / missing).unlink()
+
+    metrics = dataset.run()
+
+    assert [failure["file"] for failure in metrics["failures"]] == [missing]
 
 
 def test_timing_lists_both_flows_hardware_and_resolution(dataset: FakeDataset) -> None:
@@ -311,6 +353,99 @@ def test_complete_tuning_has_no_warnings_and_shows_progress(
     assert f"調參 {total}/{total}" in messages
 
 
+def tuned_settings(dataset: FakeDataset) -> Settings:
+    selected = dataset.load("tune", "tuning.json")["selected"]
+    return Settings(
+        detection=DetectionConfig(**selected["detection"]),
+        baseline_min_deltas={
+            Pipeline(name): value for name, value in selected["baseline_min_deltas"].items()
+        },
+        freeze_baseline_limits={
+            Pipeline(name): value for name, value in selected["freeze_baseline_limits"].items()
+        },
+    )
+
+
+@pytest.fixture
+def tuned_dataset(dataset: FakeDataset) -> FakeDataset:
+    for split in Split:
+        dataset.add("deletion_15", split=split)
+        dataset.add("freeze_15", split=split)
+    dataset.run("tune", Split.TUNE)
+    dataset.analyzed.clear()
+    return dataset
+
+
+def test_test_split_accepts_the_thresholds_selected_by_tuning(
+    tuned_dataset: FakeDataset, capsys: pytest.CaptureFixture[str]
+) -> None:
+    settings = tuned_settings(tuned_dataset)
+    capsys.readouterr()
+
+    metrics = tuned_dataset.run("test", settings=settings, tuning="tune")
+
+    assert metrics["is_tuning_verified"] is True
+    assert "沒有核對" not in capsys.readouterr().err
+
+
+def test_test_split_rejects_thresholds_that_were_not_selected_by_tuning(
+    tuned_dataset: FakeDataset,
+) -> None:
+    selected = tuned_settings(tuned_dataset)
+    changed = replace(selected, detection=replace(selected.detection, raft_small_min_delta=0.123))
+
+    with pytest.raises(EvaluationError, match="門檻"):
+        tuned_dataset.run("test", settings=changed, tuning="tune")
+
+    assert tuned_dataset.analyzed == []
+
+
+def test_test_split_rejects_tuning_from_another_dataset(tuned_dataset: FakeDataset) -> None:
+    settings = tuned_settings(tuned_dataset)
+    tuned_dataset.add("normal")
+
+    with pytest.raises(EvaluationError, match="資料集"):
+        tuned_dataset.run("test", settings=settings, tuning="tune")
+
+
+def test_test_split_rejects_tuning_that_selected_nothing(dataset: FakeDataset) -> None:
+    dataset.add("deletion_15", VideoError(ErrorCode.DECODE_FAILED), split=Split.TUNE)
+    dataset.add("deletion_15")
+    dataset.run("tune", Split.TUNE)
+
+    with pytest.raises(EvaluationError, match="沒有選出門檻"):
+        dataset.run("test", tuning="tune")
+
+
+@pytest.mark.parametrize("content", [None, "{", "[]", "{}"])
+def test_unreadable_tuning_report_is_explained(dataset: FakeDataset, content: str | None) -> None:
+    dataset.add("normal")
+    if content is not None:
+        (dataset.root / "tune").mkdir()
+        (dataset.root / "tune" / "tuning.json").write_text(content, encoding="utf-8")
+
+    with pytest.raises(EvaluationError, match="tuning.json"):
+        dataset.run("test", tuning="tune")
+
+
+def test_tuning_split_cannot_be_checked_against_a_tuning_report(
+    tuned_dataset: FakeDataset,
+) -> None:
+    with pytest.raises(EvaluationError, match="測試組"):
+        tuned_dataset.run("again", Split.TUNE, tuning="tune")
+
+
+def test_test_split_without_tuning_report_says_thresholds_are_unchecked(
+    dataset: FakeDataset, capsys: pytest.CaptureFixture[str]
+) -> None:
+    dataset.add("normal")
+
+    metrics = dataset.run()
+
+    assert metrics["is_tuning_verified"] is False
+    assert "沒有核對" in capsys.readouterr().err
+
+
 def test_metric_files_are_identical_across_separate_runs(dataset: FakeDataset) -> None:
     for variant in VERSIONS:
         dataset.add(variant)
@@ -380,13 +515,17 @@ def test_real_analysis_gives_identical_metrics_twice(tmp_path: Path) -> None:
         pytest.skip("RAFT Small 權重尚未準備")
     dataset = tmp_path / "data"
     (dataset / "videos").mkdir(parents=True)
-    write_video(dataset / "videos" / "clip.mp4", 40, size=(128, 128), paint=paint_textured_walker)
+    path = write_video(
+        dataset / "videos" / "clip.mp4", 40, size=(128, 128), paint=paint_textured_walker
+    )
     version = {
         "file": "videos/clip.mp4",
         "split": "test",
         "variant": "normal",
         "is_low_discernibility": False,
         "modified_length": 0,
+        "frame_count": 40,
+        "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
         "events": [],
     }
     document = {"schema_version": 1, "seed": 42, "versions": [version]}

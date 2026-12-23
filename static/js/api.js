@@ -7,6 +7,8 @@ import {
 	readReservation,
 } from "./ndjson.js";
 
+const RESPONSE_LIMIT_MS = 5000;
+
 async function send(url, options, read) {
 	let response;
 	try {
@@ -20,7 +22,11 @@ async function send(url, options, read) {
 }
 
 export function reserveJob() {
-	return send("/api/jobs", { method: "POST" }, readReservation);
+	return send(
+		"/api/jobs",
+		{ method: "POST", signal: AbortSignal.timeout(RESPONSE_LIMIT_MS) },
+		readReservation,
+	);
 }
 
 export async function analyzeVideo(jobId, file, { onProgress, signal } = {}) {
@@ -42,7 +48,11 @@ export async function analyzeVideo(jobId, file, { onProgress, signal } = {}) {
 export function cancelJob(jobId, { isLeaving = false } = {}) {
 	return send(
 		`/api/jobs/${encodeURIComponent(jobId)}`,
-		{ method: "DELETE", keepalive: isLeaving },
+		{
+			method: "DELETE",
+			keepalive: isLeaving,
+			signal: AbortSignal.timeout(RESPONSE_LIMIT_MS),
+		},
 		readCancellation,
 	);
 }

@@ -9,44 +9,46 @@ import torch
 
 import detectors.flow as flow
 import scripts.benchmark_flow as benchmark_flow
+from tests.video_factory import write_video
+
+FlowShapes = dict[str, set[tuple[int, ...]]]
 
 
-def test_benchmark_reports_separate_flow_elapsed_times(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    class FakeCapture:
-        def __init__(self) -> None:
-            self.frame_count = 0
-
-        def isOpened(self) -> bool:
-            return True
-
-        def read(self) -> tuple[bool, np.ndarray]:
-            if self.frame_count >= 3:
-                return False, np.empty((0, 0), dtype=np.uint8)
-            self.frame_count += 1
-            return True, np.zeros((129, 129, 3), dtype=np.uint8)
-
-        def release(self) -> None:
-            pass
+@pytest.fixture
+def flow_shapes(monkeypatch: pytest.MonkeyPatch) -> FlowShapes:
+    shapes: FlowShapes = {"farneback": set(), "raft_small": set()}
 
     class FakeRunner:
-        def __init__(self, device: torch.device) -> None:
-            self.device = torch.device("cpu")
+        device = torch.device("cpu")
 
         def compute(self, previous: np.ndarray, current: np.ndarray) -> float:
+            shapes["raft_small"].add(current.shape)
             return 1.0
 
-    monkeypatch.setattr(benchmark_flow.cv2, "VideoCapture", lambda path: FakeCapture())
+    def fake_farneback(previous: np.ndarray, current: np.ndarray) -> float:
+        shapes["farneback"].add(current.shape)
+        return 1.0
+
     monkeypatch.setattr(benchmark_flow, "RaftRunner", FakeRunner)
-    monkeypatch.setattr(benchmark_flow.torch.cuda, "is_available", lambda: False)
-    monkeypatch.setattr(benchmark_flow, "compute_farneback", lambda previous, current: 1.0)
+    monkeypatch.setattr(benchmark_flow, "compute_farneback", fake_farneback)
+    return shapes
 
-    result = benchmark_flow.benchmark("sample.mp4")
 
-    assert result["farneback_elapsed_seconds"] >= 0
-    assert result["raft_elapsed_seconds"] >= 0
-    assert result["flow_elapsed_seconds"] >= 0
+def test_benchmark_measures_the_same_frames_as_the_product(
+    tmp_path: Path, flow_shapes: FlowShapes
+) -> None:
+    path = write_video(tmp_path / "clip.mp4", 20, size=(640, 360))
+
+    result = benchmark_flow.benchmark(path)
+
+    assert flow_shapes == {"farneback": {(180, 320)}, "raft_small": {(180, 320, 3)}}
+    assert [len(values) for values in result["methods"].values()] == [19, 19]
+
+
+@pytest.mark.usefixtures("flow_shapes")
+def test_benchmark_total_time_is_the_sum_of_both_flows(tmp_path: Path) -> None:
+    result = benchmark_flow.benchmark(write_video(tmp_path / "clip.mp4", 20))
+
     assert result["flow_elapsed_seconds"] == pytest.approx(
         result["farneback_elapsed_seconds"] + result["raft_elapsed_seconds"]
     )

@@ -8,15 +8,18 @@
 
 | 項目 | 期限 | 你的決定 |
 | --- | --- | --- |
-| 評估影片從哪裡來（自己拍或已授權） | 12/26 | |
-| 展示當天用哪台電腦（CPU、有無 NVIDIA） | 12/23 | |
-| 組員名單與分工（影響 LICENSE 著作權人與簡報） | 12/22，已過期 | |
+| 評估影片從哪裡來（自己拍或已授權） | 12/26 | 12/23～12/24 從 Pexels 手動下載，不公開 |
+| 展示當天用哪台電腦（CPU、有無 NVIDIA） | 12/23 | MacBook Pro M3 Pro，沒有 NVIDIA，只用 CPU |
+| 組員名單與分工（影響 LICENSE 著作權人與簡報） | 12/22，已過期 | 名單已定；分工內容待填，姓名與學號只寫在簡報 |
 
 ## 2. 準備影片
 
 - [ ] 準備 10～15 部不同的影片，每部 15～30 秒。會自動分成 5 部選門檻、其餘測試。
 - [ ] 鏡頭固定，內容盡量分散：行人、車輛、物品移動、幾乎靜止、燈光明暗切換、輕微晃動、快速移動。
-- [ ] 每部都是自己拍的，或有授權可用；記下來源，簡報與交付文件會用到。
+- [ ] 從 Pexels 手動下載，不用程式批次抓；條款禁止自動收集與大量複製。
+- [ ] 原檔與產生的刪幀、凍結版本都只留在本機，不放上 GitHub 或雲端；條款禁止單獨散布影片。
+- [ ] 每部記下標題、作者、網址與下載日期，簡報列出來源。
+- [ ] 自錄的展示影片不要放進來，見第 8 節。
 - [ ] 格式為 H.264、MP4、固定幀率，寬高都是偶數。
 
 同一段影片只放一個檔案，也不要把同一段剪成兩部，否則選門檻與測試會用到相同畫面。
@@ -87,6 +90,7 @@ RTX 50 系列必須使用上面的 `cu128` 版，較舊的 CUDA 版不支援。
 - [ ] 最後的摘要應為調參組 5 個來源、測試組 5～10 個來源，且「驗證失敗 0 部」。
 - [ ] 有「未採用來源」時，依顯示的原因換片或轉檔，刪掉 `datasets\generated` 後重跑。
 - [ ] 有「請人工確認」的版本時，記下檔名，交給 AI 一起檢查。
+- [ ] 產生後不要改名、互換或重新轉檔；內容與答案不符的影片會列為失敗，要重新產生資料集。
 
 ## 5. 選門檻
 
@@ -109,9 +113,10 @@ RTX 50 系列必須使用上面的 `cu128` 版，較舊的 CUDA 版不支援。
 - [ ] AI 確認門檻已寫入後，執行：
 
 ```powershell
-.venv\Scripts\python -m experiments.evaluate --dataset datasets\generated --split test --output experiments\output\test
+.venv\Scripts\python -m experiments.evaluate --dataset datasets\generated --split test --output experiments\output\test --tuning experiments\output\tune\tuning.json
 ```
 
+- [ ] 顯示「目前的門檻與調參結果不一致」或「不同的資料集」時先停下，把訊息告訴 AI；程式會在分析影片前就停止，不會浪費時間。
 - [ ] 告訴 AI「測試組跑完了」，由 AI 整理比較表、檢查失敗清單，並重跑完整品質關卡。
 
 跑的時候不要同時執行其他吃效能的程式，耗時數據才準。
@@ -125,7 +130,7 @@ RTX 50 系列必須使用上面的 `cu128` 版，較舊的 CUDA 版不支援。
 | `metrics.csv` | 四個刪幀單特徵基準、兩組主規則，以及凍結的三組（`freeze_diff`、`freeze_ssim`、`freeze`）都有各自的 TP、FP、FN、Precision、Recall、F1 | |
 | `cases.csv` | 挑幾筆誤報與漏判，打開影片對照影格，確認紀錄屬實 | |
 | `timing.json` | `groups` 只有一組，`gpu` 是你的顯示卡型號，`device` 為 `cuda`，`is_cpu_fallback` 為 `false`；有兩種光流的耗時與處理 FPS；`analysis_size` 是實際分析的小尺寸 | |
-| `metrics.json` | `failures` 是空的，或每一筆都有合理原因；`settings` 與調參選定的門檻一致 | |
+| `metrics.json` | `failures` 是空的，或每一筆都有合理原因；`is_tuning_verified` 為 `true`，表示門檻與調參結果一致 | |
 
 準確率不高不等於不通過。驗收的是報表完整、數字可信、門檻只來自調參組。
 
@@ -136,6 +141,13 @@ RTX 50 系列必須使用上面的 `cu128` 版，較舊的 CUDA 版不支援。
 P09 要等 P08 驗收通過、再由你授權才能開工。以下只是備料，不影響順序：
 
 - [ ] 留一台沒裝過本專案的 Windows 電腦，或可用的乾淨環境，供安裝實測。
-- [ ] MacBook Pro 可用來實測 macOS（CPU），先確認能安裝 Python 3.11 與 FFmpeg。
-- [ ] 確認有沒有 Linux 環境；沒有也可以，README 會標示「未實測」。
-- [ ] 想好展示要用的四類影片：正常、刪幀、凍結、空景或燈光變化。
+- [ ] 在 MacBook Pro M3 Pro（展示機，只用 CPU）先確認能安裝 Python 3.11 與 FFmpeg，並用一部短片量出分析要等多久。
+- [x] Linux 不實測，README 會標示「未實測」。
+- [ ] 自己錄 2 部展示影片，每部 15～30 秒、固定鏡頭、H.264、MP4、固定 30 FPS：一部有人或物品移動，一部是空景或燈光變化。影片會公開，避免拍到路人的臉或車牌。
+- [ ] 放進 `datasets\demo_original`，不要和評估影片混在一起，再產生各版本：
+
+```powershell
+.venv\Scripts\python -m experiments.generate_test --input datasets\demo_original --output datasets\demo --seed 42
+```
+
+- [ ] 公開的 Google 雲端資料夾放 `datasets\demo\videos` 裡的正常、刪幀、凍結版本，以及 `annotations.json`（答案）。正常版用產生的檔案，不用手機原檔，各版本的編碼才一致。

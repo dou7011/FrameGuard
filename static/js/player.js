@@ -38,11 +38,34 @@ export class FramePlayer extends EventTarget {
 		});
 	}
 
+	get #playbackFrame() {
+		return this.#timeline.frameAt(
+			this.#video.currentTime - (this.#originS ?? 0),
+		);
+	}
+
+	get #currentFrame() {
+		if (this.#timeline === null) {
+			return null;
+		}
+		return this.#targetFrame ?? this.#recentFrame ?? this.#playbackFrame;
+	}
+
+	get #recentFrame() {
+		if (this.#shownFrame === null) {
+			return null;
+		}
+		const shownS =
+			(this.#originS ?? 0) + this.#timeline.startOf(this.#shownFrame);
+		const elapsedS = Math.abs(this.#video.currentTime - shownS);
+		return elapsedS * 1000 > FRAME_REPORT_LIMIT_MS ? null : this.#shownFrame;
+	}
+
 	get state() {
-		const frame = this.#targetFrame ?? this.#shownFrame;
-		const hasFrame = this.#timeline !== null && frame !== null;
+		const frame = this.#currentFrame;
+		const hasFrame = frame !== null;
 		return {
-			frame: hasFrame ? frame : null,
+			frame,
 			timeS: hasFrame ? this.#timeline.startOf(frame) : this.#video.currentTime,
 			isPlaying: !this.#video.paused,
 			isReplaying: this.#replayEndFrame !== null,
@@ -105,7 +128,7 @@ export class FramePlayer extends EventTarget {
 
 	setTimeline(timeline) {
 		this.#timeline = timeline;
-		this.goToTime(this.#video.currentTime - (this.#originS ?? 0));
+		this.goToFrame(this.#playbackFrame);
 	}
 
 	setRate(rate) {
@@ -130,6 +153,9 @@ export class FramePlayer extends EventTarget {
 
 	#seekToFrame(frame) {
 		this.#isAtStart = false;
+		if (!this.#video.seeking && this.#playbackFrame !== this.#shownFrame) {
+			this.#shownFrame = null;
+		}
 		this.#targetFrame = this.#timeline.clampFrame(frame);
 		this.#check = FrameCheck.PENDING;
 		this.#clearCheckTimer();
@@ -166,7 +192,6 @@ export class FramePlayer extends EventTarget {
 
 	async #play() {
 		this.#isAtStart = false;
-		this.#shownFrame = this.#targetFrame ?? this.#shownFrame;
 		this.#targetFrame = null;
 		this.#clearCheckTimer();
 		try {
@@ -246,8 +271,7 @@ export class FramePlayer extends EventTarget {
 		if (this.#replayEndFrame === null || this.#video.seeking) {
 			return;
 		}
-		const timeS = this.#video.currentTime - (this.#originS ?? 0);
-		if (this.#timeline.frameAt(timeS) >= this.#replayEndFrame) {
+		if (this.#playbackFrame >= this.#replayEndFrame) {
 			this.goToFrame(this.#replayEndFrame);
 		}
 	}
@@ -260,8 +284,7 @@ export class FramePlayer extends EventTarget {
 			this.#replayEndFrame = null;
 		}
 		if (this.#timeline && this.#targetFrame === null) {
-			const timeS = this.#video.currentTime - (this.#originS ?? 0);
-			this.#seekToFrame(this.#timeline.frameAt(timeS));
+			this.#seekToFrame(this.#playbackFrame);
 		}
 		this.#notify();
 	}

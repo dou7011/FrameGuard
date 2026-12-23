@@ -56,9 +56,12 @@ export class AnalysisSession {
 		this.#onUpdate({ stage: SessionStage.RESERVING });
 		const reservation = await this.#api.reserveJob();
 		if (reservation.type !== OutcomeType.RESERVED) {
-			return this.#isCancelling
-				? { type: SessionOutcome.CANCELLED }
-				: reservation;
+			if (!this.#isCancelling) {
+				return reservation;
+			}
+			return isClientFailure(reservation)
+				? { type: SessionOutcome.UNCONFIRMED }
+				: { type: SessionOutcome.CANCELLED };
 		}
 		const { job_id: jobId, device } = reservation.job;
 		this.#jobId = jobId;

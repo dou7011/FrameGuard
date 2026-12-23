@@ -15,6 +15,7 @@ from detectors.events import EventKind, Method, Status
 from detectors.flow import ModelNotReadyError
 from detectors.video import analysis_size
 from experiments.environment import Hardware, source_revision
+from experiments.files import hash_file
 from experiments.generate_test import ANNOTATIONS_FILE
 from experiments.measurement import MeasuredVideo, MeasurementCache, package_versions
 from experiments.pipelines import (
@@ -68,11 +69,16 @@ class EvaluationError(Exception):
     pass
 
 
+class AnnotationMismatchError(Exception):
+    pass
+
+
 @dataclass(frozen=True)
 class Version:
     file: str
     variant: str
     is_low_discernibility: bool
+    sha256: str
     events: Mapping[EventKind, Sequence[Span]]
 
     @classmethod
@@ -85,7 +91,13 @@ class Version:
             else:
                 span = (event["start_frame"], event["end_frame_exclusive"])
             events[kind].append(span)
-        return cls(entry["file"], entry["variant"], bool(entry["is_low_discernibility"]), events)
+        return cls(
+            file=entry["file"],
+            variant=entry["variant"],
+            is_low_discernibility=bool(entry["is_low_discernibility"]),
+            sha256=entry["sha256"],
+            events=events,
+        )
 
     @property
     def event_count(self) -> int:
@@ -139,6 +151,31 @@ def _load_versions(dataset_path: Path, split: Split) -> tuple[int, list[Version]
     return seed, versions
 
 
+def _require_tuned_settings(tuning_path: Path, dataset_sha256: str, settings: Settings) -> None:
+    try:
+        document = json.loads(tuning_path.read_text(encoding="utf-8"))
+        selected, tuned_dataset = document["selected"], document["dataset_sha256"]
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        raise EvaluationError(
+            f"無法讀取調參結果 {tuning_path.name}，請確認路徑，或重新執行調參組。"
+        ) from error
+    if tuned_dataset != dataset_sha256:
+        raise EvaluationError("調參結果來自不同的資料集，請用同一份資料集重新執行調參組。")
+    if selected is None:
+        raise EvaluationError("調參結果沒有選出門檻，請先確認調參組的影片。")
+    if selected != _settings_document(settings):
+        raise EvaluationError(
+            "目前的門檻與調參結果不一致，請先把選定的門檻寫入設定，再執行測試組。"
+        )
+
+
+def _require_annotated_content(version: Version, path: Path) -> None:
+    if hash_file(path) != version.sha256:
+        raise AnnotationMismatchError(
+            "影片內容與標註不同，檔案可能被換過或改過，請重新產生資料集。"
+        )
+
+
 def _measure_all(
     dataset_path: Path, versions: Sequence[Version], cache: MeasurementCache
 ) -> tuple[list[tuple[Version, MeasuredVideo]], list[Failure]]:
@@ -148,13 +185,15 @@ def _measure_all(
     for number, version in enumerate(versions, start=1):
         print(f"[{number}/{len(versions)}] {version.file}", file=sys.stderr, end="", flush=True)
         try:
-            video = cache.measure(dataset_path / version.file)
+            path = dataset_path / version.file
+            _require_annotated_content(version, path)
+            video = cache.measure(path)
             measured.append((version, video))
             outcome = "完成（顯示卡失敗，已改用 CPU）" if video.is_cpu_fallback else "完成"
         except ModelNotReadyError:
             print(file=sys.stderr)
             raise
-        except (VideoError, OSError, RuntimeError) as error:
+        except (AnnotationMismatchError, VideoError, OSError, RuntimeError) as error:
             failures.append(Failure(version, str(error)))
             outcome = f"失敗：{error}"
         elapsed_s = time.perf_counter() - started
@@ -219,6 +258,7 @@ def _build_metrics(
     settings: Settings,
     videos: Sequence[ScoredVideo],
     failures: Sequence[Failure],
+    is_tuning_verified: bool,
 ) -> dict[str, object]:
     statuses = [video.detection.status for video in videos]
     return {
@@ -226,6 +266,7 @@ def _build_metrics(
         "seed": seed,
         "split": str(split),
         "settings": _settings_document(settings),
+        "is_tuning_verified": is_tuning_verified,
         "video_count": len(videos) + len(failures),
         "analyzed_count": len(videos),
         "failures": [failure.to_document() for failure in failures],
@@ -383,6 +424,7 @@ def _tune_and_report(
     videos: Sequence[LabeledVideo],
     failures: Sequence[Failure],
     settings: Settings,
+    dataset_sha256: str,
     report_path: Path,
 ) -> Settings:
     result = None
@@ -392,6 +434,7 @@ def _tune_and_report(
     untuned = _find_untuned_kinds(videos)
     messages = _tuning_warnings(videos, failures, untuned)
     document = {
+        "dataset_sha256": dataset_sha256,
         "selected": _settings_document(result.settings) if result else None,
         "analyzed_count": len(videos),
         "failed_count": len(failures),
@@ -411,16 +454,26 @@ def evaluate_dataset(
     output_path: Path,
     settings: Settings = FIXED_SETTINGS,
     analyze: Analyze = analyze_with_product_config,
+    tuning_path: Path | None = None,
 ) -> dict[str, object]:
     seed, versions = _load_versions(dataset_path, split)
+    dataset_sha256 = hash_file(dataset_path / ANNOTATIONS_FILE)
+    if tuning_path:
+        if split != Split.TEST:
+            raise EvaluationError("只有測試組需要核對調參結果，請移除 --tuning。")
+        _require_tuned_settings(tuning_path, dataset_sha256, settings)
+    elif split == Split.TEST:
+        print("注意：沒有核對門檻是否來自調參組，可用 --tuning 指定 tuning.json。", file=sys.stderr)
     output_path.mkdir(parents=True, exist_ok=True)
     cache = MeasurementCache(output_path / CACHE_FOLDER, analyze)
     measured, failures = _measure_all(dataset_path, versions, cache)
     if split == Split.TUNE:
         labeled = [LabeledVideo(video, version.events) for version, video in measured]
-        settings = _tune_and_report(labeled, failures, settings, output_path / "tuning.json")
+        settings = _tune_and_report(
+            labeled, failures, settings, dataset_sha256, output_path / "tuning.json"
+        )
     videos = [_score(version, video, settings) for version, video in measured]
-    metrics = _build_metrics(seed, split, settings, videos, failures)
+    metrics = _build_metrics(seed, split, settings, videos, failures, bool(tuning_path))
     _write_json(output_path / "metrics.json", metrics)
     _write_csv(output_path / "metrics.csv", METRIC_COLUMNS, _metric_rows(metrics))
     _write_csv(output_path / "cases.csv", CASE_COLUMNS, _case_rows(videos))
@@ -448,9 +501,14 @@ def main(arguments: Sequence[str] | None = None) -> int:
     parser.add_argument("--dataset", type=Path, required=True, help="產生好的資料集資料夾")
     parser.add_argument("--split", type=Split, choices=list(Split), required=True, help="分組")
     parser.add_argument("--output", type=Path, required=True, help="報表輸出資料夾")
+    parser.add_argument(
+        "--tuning", type=Path, help="調參組輸出的 tuning.json，執行測試組前核對門檻"
+    )
     options = parser.parse_args(arguments)
     try:
-        metrics = evaluate_dataset(options.dataset, options.split, options.output)
+        metrics = evaluate_dataset(
+            options.dataset, options.split, options.output, tuning_path=options.tuning
+        )
     except (EvaluationError, ModelNotReadyError) as error:
         print(f"評估未完成：{error}", file=sys.stderr)
         return 1

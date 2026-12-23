@@ -291,6 +291,20 @@ def test_side_with_fewer_than_five_junctions_gives_no_support() -> None:
     assert freeze_ranges(enough.detect()) == [(6, 60)]
 
 
+def test_side_with_too_few_junctions_shows_which_condition_failed() -> None:
+    (event,) = Scene(100).freeze(4, 30).detect().freeze_events
+
+    evidence = {item.feature: item for item in event.evidence}
+    valid, active = (
+        evidence[feature] for feature in (Feature.VALID_PAIRS_BEFORE, Feature.ACTIVE_PAIRS_BEFORE)
+    )
+    assert (valid.value, valid.threshold, valid.hit) == (3, 5, False)
+    assert (active.value, active.threshold, active.hit) == (3, 3, True)
+    assert "之前的證據不足" in event.reason
+    assert evidence[Feature.VALID_PAIRS_AFTER].hit
+    assert evidence[Feature.ACTIVE_PAIRS_AFTER].hit
+
+
 def test_freeze_boundaries_are_annotated_instead_of_reported_as_deletions() -> None:
     result = Scene(200).freeze(100, 115).at(100, JUMP).at(115, JUMP).detect()
 

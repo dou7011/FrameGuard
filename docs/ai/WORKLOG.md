@@ -888,3 +888,78 @@
 - 人工決定：核准修正必要 1～5、8；必要 6 由使用者之後執行；未人工簽收
 - 驗收依據：P08-AC07、P08-AC08 自動測試證據已保存；人工驗收隨 P08 一併進行
 - 交接：W0048 與 W0049 的變更全部未提交；評估電腦要等合併後才能從 `main` 取得修正
+
+## W0050 P08 修正檢查報告的非必要項目
+
+- 時間與工作者：2026-12-23T13:33+08:00，Claude Code（P08 非必要項目工作階段）
+- 開工確認：P08 沿用 W0039；使用者於 2026-12-23 看過逐項分析後回覆「短時間內是不會跑P08、P09，所以我打算能修正的都先修正」
+- 任務與狀態：P08-T07 完成，P08-AC09、P08-AC10、P08-AC11 有自動測試證據；P08 維持已阻塞（P08-T02、P08-T03、P08-AC03 缺實際影片）
+- 規格確認：V1 沿用；需求正文與判定規則不變
+- 影響階段：P02、P05、P06、P07、P08、P09
+- 異動規則：無
+- 規則待辦：無
+- 管理項目：無
+- 變更與原因：`experiments/evaluate.py` 核對標註幀數，並以 `--tuning` 核對門檻與資料集；`detectors/events.py` 整批計算局部門檻並新增有效接點證據，`experiments/pipelines.py` 調參凍結時不再重算刪幀基準；`scripts/benchmark_flow.py` 改用正式影格；`static/js/` 的 `player.js`、`session.js`、`api.js`、`ndjson.js`、`labels.js` 修正影格核對、取消結果、請求逾時、門檻格式與證據名稱；更新 README、`tests/manual/evaluation_checklist.md` 與 `docs/project-review-2026-12-23.md`。非必要 5 評估後不改，會讓 CPU 光流耗時失真；4、7、8、16、17 不改，理由見檢查報告
+- 工作區：fix/p08-optional-review-items;head=68ce107;working_tree=modified;python=3.11.9;torch=2.7.1+cpu
+- 關卡結果：{"baseline":"fix/p08-optional-review-items;head=68ce107;working_tree=modified;python=3.11.9;torch=2.7.1+cpu","config":"023ae9ed69574de2e6e527d06fbfd5fe786072b2cdba6d22c61538b62cffde23","contracts":["CT-001"],"checks":[{"name":"Ruff lint","cwd":".","argv":["ruff","check","."],"exitCode":0},{"name":"Ruff format","cwd":".","argv":["ruff","format","--check","."],"exitCode":0},{"name":"Biome","cwd":".","argv":["npx","--yes","@biomejs/biome@2.3.10","check","static/js","tests/js"],"exitCode":0},{"name":"pytest","cwd":".","argv":["python","-m","pytest"],"exitCode":0},{"name":"CT-001 消費端","cwd":".","argv":["node","--test","tests/js/*.test.js"],"exitCode":0},{"name":"CT-001 提供端","cwd":".","argv":["python","-m","pytest","tests/contracts"],"exitCode":0}],"time":"2026-12-23T05:33:09.341900+00:00"}
+- 驗證：測試先行，修正前評估器與事件判定 12 項、前端 10 項、量測工具 1 項不符預期；播放器測試後來改寫，對照修正前的 `player.js` 有 2 項不符；修正後 `quality.py` 六項檢查通過，另分五批執行 Python 測試共 466 項、Node 212 項通過；局部門檻以 400 組隨機資料與舊版比較，逐位元相同，449 組接點的計算由約 10 毫秒降為約 0.3 毫秒；內建 Chromium 中，播放後暫停的核對結果與修正前相當
+- 已知限制：正式版 Chrome、Edge 未測；播放後數十毫秒內就暫停時，修正前後都偶爾顯示無法確認；幀數相同的影片互換仍無法察覺；沒有實拍影片與真實 NVIDIA 證據
+- 人工決定：核准修正可修正的非必要項目；未人工簽收
+- 驗收依據：P08-AC09、P08-AC10、P08-AC11 自動測試證據已保存；人工驗收隨 P08 一併進行
+- 交接：W0049 的變更已合併至 `main`（68ce107）；本次變更全部未提交，位於 `fix/p08-optional-review-items`，提交、推送與合併須分別取得授權
+
+## W0051 P08 記錄展示、影片來源與交付方式的決定
+
+- 時間與工作者：2026-12-23T13:51+08:00，Claude Code（P08 非必要項目工作階段）
+- 開工確認：不涉及實作；使用者於 2026-12-23 逐項回覆待決問題
+- 任務與狀態：P08 維持已阻塞，影片尚未到位；任務與驗收沒有變更
+- 規格確認：V1 沿用；需求正文、判定規則與驗收條件不變
+- 影響階段：P08、P09
+- 異動規則：無
+- 規則待辦：無
+- 管理項目：無
+- 變更與原因：`SPEC.md` 新增 D16～D18 並更新待決問題；`tests/manual/evaluation_checklist.md` 填入決定，補上影片授權的選擇條件；`docs/project-review-2026-12-23.md` 更新組長事項
+- 工作區：fix/p08-optional-review-items;head=68ce107;working_tree=modified;python=3.11.9;torch=2.7.1+cpu
+- 驗證：只改文件，品質關卡沿用 W0050；以 pip 試算確認 `requirements.txt` 各套件有 Apple 晶片可用的 Python 3.11 版本，PyTorch 官方索引也有 2.7.1 與 TorchVision 0.22.1 的對應版本；尚未在 MacBook 實際安裝
+- 已知限制：MacBook 的分析速度沒有實測；影片授權須由組長逐部確認
+- 人工決定：評估用 RTX 5060 Ti；展示用 MacBook Pro M3 Pro；P08、P09 預定 12/23～12/24 開始；影片從網路下載；實測 Windows 與 macOS；專案放 GitHub，測試影片放公開的 Google 雲端
+- 驗收依據：無新增
+- 交接：開始日期是時程，不是 P09 開工授權，P09 仍須等 P08 驗收通過；W0050 與本次變更全部未提交
+
+## W0052 P08 更新評估影片來源與公開範圍
+
+- 時間與工作者：2026-12-23T14:23+08:00，Claude Code（P08 非必要項目工作階段）
+- 開工確認：不涉及實作；使用者於 2026-12-23 看過條款說明後回覆「就這樣安排」
+- 任務與狀態：P08 維持已阻塞，影片尚未到位；任務與驗收沒有變更
+- 規格確認：V1 沿用；需求正文、判定規則與驗收條件不變
+- 影響階段：P08、P09
+- 異動規則：無
+- 規則待辦：無
+- 管理項目：無
+- 變更與原因：修訂 `SPEC.md` 的 D17、D18 與 `tests/manual/evaluation_checklist.md`；評估用 Pexels 影片且不公開，公開雲端只放自錄影片的各版本，因 Pexels 條款禁止單獨散布影片
+- 工作區：fix/p08-optional-review-items;head=68ce107;working_tree=modified;python=3.11.9;torch=2.7.1+cpu
+- 驗證：只改文件，品質關卡沿用 W0050；以一部 90 幀的合成短片實際執行產生器，產生正常、刪幀、凍結共 6 部，驗證失敗 0 部，凍結 60 幀因影片太短而未產生
+- 已知限制：條款為 2026-12-23 讀取的版本，非法律意見；自錄與 Pexels 影片都尚未取得
+- 人工決定：採用上述影片安排；計畫書 §7.2 的兩項比較尚未決定補做或縮減
+- 驗收依據：無新增
+- 交接：W0050、W0051 與本次變更全部未提交
+
+## W0053 P08 修正程式審查的發現
+
+- 時間與工作者：2026-12-23T14:45+08:00，Claude Code（P08 非必要項目工作階段）
+- 開工確認：P08 沿用 W0039；使用者於 2026-12-23 看過規範與規格兩份審查的 13 項發現後回覆「全部修復」
+- 任務與狀態：P08-T08 完成，P08-AC12 新增並通過，P08-AC09～P08-AC11 更新證據；P08 維持已阻塞（P08-T02、P08-T03、P08-AC03 缺實際影片）
+- 規格確認：V1 沿用；需求正文與判定規則不變
+- 影響階段：P02、P04、P05、P07、P08
+- 異動規則：無
+- 規則待辦：無
+- 管理項目：無
+- 變更與原因：`static/js/player.js` 離開已核對的影格後重新核對，回報中斷時位置改依播放時間；`experiments/` 的產生器記錄影片 `sha256`，評估前核對內容並取代只比幀數，雜湊共用新檔 `files.py`；`pipelines.py` 調參重用局部門檻與凍結邊界，不再重跑完整偵測；`detectors/events.py` 的活動條件集中在一處；`tests/detectors/test_flow.py` 拆成兩個案例；文件補上 R02、N06 追溯、前端時限說明與過期的影片期限
+- 工作區：fix/p08-optional-review-items;head=68ce107;working_tree=modified;python=3.11.9;torch=2.7.1+cpu
+- 關卡結果：{"baseline":"fix/p08-optional-review-items;head=68ce107;working_tree=modified;python=3.11.9;torch=2.7.1+cpu","config":"023ae9ed69574de2e6e527d06fbfd5fe786072b2cdba6d22c61538b62cffde23","contracts":["CT-001"],"checks":[{"name":"Ruff lint","cwd":".","argv":["ruff","check","."],"exitCode":0},{"name":"Ruff format","cwd":".","argv":["ruff","format","--check","."],"exitCode":0},{"name":"Biome","cwd":".","argv":["npx","--yes","@biomejs/biome@2.3.10","check","static/js","tests/js"],"exitCode":0},{"name":"pytest","cwd":".","argv":["python","-m","pytest"],"exitCode":0},{"name":"CT-001 消費端","cwd":".","argv":["node","--test","tests/js/*.test.js"],"exitCode":0},{"name":"CT-001 提供端","cwd":".","argv":["python","-m","pytest","tests/contracts"],"exitCode":0}],"time":"2026-12-23T06:45:02.693443+00:00"}
+- 驗證：紅燈指令 `node --test tests/js/player.test.js`（3 項不符預期）、`python -m pytest tests/experiments/test_pipelines.py tests/experiments/test_evaluate.py tests/experiments/test_generate.py::test_annotations_identify_the_content_of_each_video`（3 項不符預期）；綠燈為相同指令全數通過，`quality.py` 六項檢查通過。500 組隨機資料的偵測結果與 131 筆調參試驗和修改前完全相同，12 部合成資料的調參由 0.84 秒降為 0.16 秒；內建 Chromium 顯示面板時，新舊播放器各 24 次操作都有影格回報並標示相符
+- 補記 W0050 的紅燈指令：`python -m pytest tests/detectors/test_events.py tests/experiments/test_evaluate.py`（12 項）、`node --test tests/js/*.test.js`（10 項）、`python -m pytest tests/detectors/test_flow.py`（1 項）；結果見 W0050
+- 已知限制：正式版 Chrome、Edge 未測；瀏覽器面板隱藏時影格回報會中斷，此時顯示無法確認；W0050 之前產生的資料集沒有 `sha256`，須重新產生；沒有實拍影片與真實 NVIDIA 證據
+- 人工決定：核准修正全部審查發現；計畫書 §7.2 的兩項比較尚未決定；未人工簽收
+- 驗收依據：P08-AC09～P08-AC12 自動測試證據已保存；人工驗收隨 P08 一併進行
+- 交接：W0050～W0053 的變更全部未提交，位於 `fix/p08-optional-review-items`，含新檔 `experiments/files.py`；提交、推送與合併須分別取得授權

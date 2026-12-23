@@ -225,6 +225,30 @@ for (const [name, change] of [
 		(data) => data.shared.freeze_events.push(makeInterval("other")),
 	],
 	[
+		"影格差異門檻不是陣列",
+		(data) => {
+			data.shared.thresholds.diff = 5;
+		},
+	],
+	[
+		"光流門檻不是陣列",
+		(data) => {
+			data.methods.raft_small.thresholds.motion = "5";
+		},
+	],
+	[
+		"門檻內容不是數值",
+		(data) => {
+			data.shared.thresholds.ssim_loss = data.shared.ssim.map(() => "5");
+		},
+	],
+	[
+		"門檻數量與相鄰影格組數不符",
+		(data) => {
+			data.shared.thresholds.diff = [1];
+		},
+	],
+	[
 		"無法判定區間缺少理由",
 		(data) => {
 			data.shared.undetermined_intervals = [
@@ -400,5 +424,41 @@ for (const [name, options, isKept] of [
 		assert.equal(url, "/api/jobs/job-1");
 		assert.equal(request.method, "DELETE");
 		assert.equal(request.keepalive, isKept);
+	});
+}
+
+test("門檻無法計算時以空值表示仍可解析", async () => {
+	const result = changeResult((data) => {
+		data.shared.thresholds.diff = data.shared.diff.map(() => null);
+	});
+
+	assert.deepEqual(await readAnalysis(streamText(toText([result]))), result);
+});
+
+for (const [name, request] of [
+	["保留", () => reserveJob()],
+	["取消", () => cancelJob("job-1")],
+]) {
+	test(`伺服器一直不回應${name}請求時回報連線失敗`, async (context) => {
+		const limit = new AbortController();
+		const timeout = context.mock.method(
+			AbortSignal,
+			"timeout",
+			() => limit.signal,
+		);
+		context.mock.method(
+			globalThis,
+			"fetch",
+			(_, { signal }) =>
+				new Promise((_, reject) => {
+					signal.addEventListener("abort", () => reject(signal.reason));
+				}),
+		);
+
+		const outcome = request();
+		assert.ok(timeout.mock.calls[0].arguments[0] > 0);
+		limit.abort(new DOMException("逾時", "TimeoutError"));
+
+		assertFailure(await outcome, "NETWORK_ERROR");
 	});
 }

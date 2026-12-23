@@ -312,6 +312,112 @@ test("暫停後顯示的影格編號重新核對", async () => {
 	assert.equal(player.state.check, FrameCheck.EXACT);
 });
 
+test("無法確認的影格播放後立刻暫停仍標示無法確認", async (context) => {
+	const { video, player } = await makePlayer();
+	context.mock.timers.enable({ apis: ["setTimeout"] });
+	player.goToFrame(50);
+	video.finishSeek(null);
+	context.mock.timers.tick(1000);
+	assert.equal(player.state.check, FrameCheck.INEXACT);
+
+	await player.togglePlay();
+	video.position = 50.9 / RATE;
+	await player.togglePlay();
+	video.finishSeek(null);
+	context.mock.timers.tick(1000);
+
+	assert.equal(player.state.frame, 50);
+	assert.equal(player.state.check, FrameCheck.INEXACT);
+});
+
+test("已核對的影格播放後在同一幀暫停仍標示相符", async () => {
+	const { video, player } = await makePlayer();
+	goTo({ video, player }, 50);
+
+	await player.togglePlay();
+	video.position = 50.9 / RATE;
+	await player.togglePlay();
+	video.finishSeek(null);
+
+	assert.equal(player.state.frame, 50);
+	assert.equal(player.state.check, FrameCheck.EXACT);
+});
+
+test("播放中沒有影格回報時位置跟著播放時間前進", async () => {
+	const { video, player } = await makePlayer();
+	goTo({ video, player }, 50);
+
+	await player.togglePlay();
+	video.position = 80.5 / RATE;
+	video.dispatchEvent(new Event("timeupdate"));
+
+	assert.equal(player.state.frame, 80);
+	assert.equal(player.state.timeS, 80 / RATE);
+});
+
+test("離開已核對的影格後再跳回仍要重新核對", async (context) => {
+	const { video, player } = await makePlayer();
+	goTo({ video, player }, 50);
+	context.mock.timers.enable({ apis: ["setTimeout"] });
+
+	player.goToFrame(90);
+	video.finishSeek(null);
+	player.goToFrame(50);
+	video.finishSeek(null);
+	context.mock.timers.tick(1000);
+
+	assert.equal(player.state.check, FrameCheck.INEXACT);
+});
+
+test("播放離開已核對的影格後再跳回仍要重新核對", async (context) => {
+	const { video, player } = await makePlayer();
+	goTo({ video, player }, 50);
+	context.mock.timers.enable({ apis: ["setTimeout"] });
+
+	await player.togglePlay();
+	video.position = 80.5 / RATE;
+	player.goToFrame(50);
+	video.finishSeek(null);
+	context.mock.timers.tick(1000);
+
+	assert.equal(player.state.check, FrameCheck.INEXACT);
+});
+
+test("畫面還沒離開就按回已核對的影格時維持相符", async () => {
+	const { video, player } = await makePlayer();
+	goTo({ video, player }, 50);
+
+	player.step(1);
+	player.step(-1);
+	video.finishSeek(null);
+
+	assert.equal(player.state.frame, 50);
+	assert.equal(player.state.check, FrameCheck.EXACT);
+});
+
+test("播放中影格回報中斷時位置改跟著播放時間前進", async () => {
+	const { video, player } = await makePlayer();
+	goTo({ video, player }, 50);
+
+	await player.togglePlay();
+	video.playTo(60);
+	video.position = 120.5 / RATE;
+	video.dispatchEvent(new Event("timeupdate"));
+
+	assert.equal(player.state.frame, 120);
+});
+
+test("播放中影格回報稍有延遲時顯示最後回報的影格", async () => {
+	const { video, player } = await makePlayer();
+	goTo({ video, player }, 50);
+
+	await player.togglePlay();
+	video.playTo(60);
+	video.position = 62.5 / RATE;
+
+	assert.equal(player.state.frame, 60);
+});
+
 test("停在最後一幀時按播放會從頭開始", async () => {
 	const { video, player } = await makePlayer();
 	goTo({ video, player }, FRAME_COUNT - 1);

@@ -83,6 +83,13 @@ function isSeries(value, length) {
 	);
 }
 
+function isOptionalThresholds(value, length) {
+	return (
+		value === undefined ||
+		(isListOf(value, isOptionalNumber) && value.length === length)
+	);
+}
+
 function isIncreasing(values) {
 	return values.every(
 		(value, index) => index === 0 || value > values[index - 1],
@@ -169,6 +176,7 @@ function validateMethod(method, pairCount) {
 	ensureValid(
 		isSeries(method.motion, pairCount) && isObject(method.thresholds),
 	);
+	ensureValid(isOptionalThresholds(method.thresholds.motion, pairCount));
 	ensureValid(isListOf(method.deletion_events, isDeletion));
 	ensureValid(isOptionalListOf(method.boundary_candidates, isDeletion));
 	ensureValid(isDuration(method.flow_elapsed_s));
@@ -182,6 +190,9 @@ function validateResult({ data }) {
 
 	const { shared, methods, timing } = data;
 	ensureValid(isObject(shared) && isObject(shared.thresholds));
+	for (const key of ["diff", "ssim_loss"]) {
+		ensureValid(isOptionalThresholds(shared.thresholds[key], pairCount));
+	}
 	ensureValid(
 		isSeries(shared.diff, pairCount) && isSeries(shared.ssim, pairCount),
 	);

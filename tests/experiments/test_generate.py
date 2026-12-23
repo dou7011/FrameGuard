@@ -1,5 +1,6 @@
 import ast
 import errno
+import hashlib
 import json
 import random
 import shutil
@@ -114,6 +115,12 @@ def test_long_source_yields_seven_versions_with_expected_frame_counts(dataset: P
 
     assert decoded == VARIANT_FRAME_COUNTS
     assert {name: entry["frame_count"] for name, entry in annotations.items()} == decoded
+
+
+def test_annotations_identify_the_content_of_each_video(dataset: Path) -> None:
+    for entry in load_annotations(dataset).values():
+        content = (dataset / entry["file"]).read_bytes()
+        assert entry["sha256"] == hashlib.sha256(content).hexdigest()
 
 
 @pytest.mark.parametrize("length", [5, 15, 30])

@@ -140,6 +140,30 @@ test("保留途中取消時清除剛保留的任務且不上傳", async () => {
 	assert.equal(api.count("cancel"), 1);
 });
 
+for (const code of ["NETWORK_ERROR", "INVALID_RESPONSE"]) {
+	test(`保留途中取消而保留結果為 ${code} 時回報無法確認`, async () => {
+		const reservation = deferred();
+		const { session } = makeSession(makeApi({ reserve: reservation.promise }));
+		const running = session.run(FILE);
+
+		session.cancel();
+		reservation.resolve({ type: "error", code, message: "失敗" });
+
+		assert.deepEqual(await running, { type: SessionOutcome.UNCONFIRMED });
+	});
+}
+
+test("保留途中取消而伺服器拒絕保留時視為已取消", async () => {
+	const reservation = deferred();
+	const { session } = makeSession(makeApi({ reserve: reservation.promise }));
+	const running = session.run(FILE);
+
+	session.cancel();
+	reservation.resolve(BUSY);
+
+	assert.deepEqual(await running, { type: SessionOutcome.CANCELLED });
+});
+
 test("分析中取消時不中止串流並忽略之後的進度與結果", async () => {
 	const stream = deferred();
 	let options;

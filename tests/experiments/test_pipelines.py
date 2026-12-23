@@ -1,7 +1,10 @@
+from dataclasses import replace
+
 import pytest
 
 from config import DEFAULT_CONFIG
-from detectors.events import EventKind, Method, Status, detect_events
+from detectors.events import DetectionResult, EventKind, Method, Status, detect_events
+from experiments import pipelines
 from experiments.pipelines import FIXED_SETTINGS, LabeledVideo, Pipeline, detect, tune
 from tests.experiments.scenes import DIFF, FARNEBACK, RAFT_SMALL, SSIM_LOSS, Scene
 
@@ -174,13 +177,58 @@ def test_tuning_adjusts_each_freeze_baseline_separately(
     assert detect(video.measured, tuned).spans[tuned_pipeline] == ((50, 80),)
 
 
-def test_tuning_keeps_initial_values_when_candidates_tie() -> None:
-    videos = [
+@pytest.fixture
+def tied_videos() -> list[LabeledVideo]:
+    return [
         deletion_at(SPIKE_FRAME, Scene().jump(SPIKE_FRAME)),
-        LabeledVideo(Scene().freeze(50, 80).measured(), {EventKind.FREEZE: [(50, 80)]}),
+        LabeledVideo(
+            Scene().freeze(50, 80).jump(50).jump(80).measured(), {EventKind.FREEZE: [(50, 80)]}
+        ),
     ]
 
-    assert tune(videos, FIXED_SETTINGS).settings == FIXED_SETTINGS
+
+def test_tuning_keeps_initial_values_when_candidates_tie(tied_videos: list[LabeledVideo]) -> None:
+    assert tune(tied_videos, FIXED_SETTINGS).settings == FIXED_SETTINGS
+
+
+def test_tuning_does_not_repeat_the_full_detection(
+    tied_videos: list[LabeledVideo], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls: list[object] = []
+
+    def count_detection(*arguments: object) -> DetectionResult:
+        calls.append(arguments)
+        return detect_events(*arguments)
+
+    monkeypatch.setattr(pipelines, "detect_events", count_detection)
+
+    tune(tied_videos, FIXED_SETTINGS)
+
+    assert calls == []
+
+
+@pytest.mark.parametrize("pipeline", [Pipeline.FARNEBACK_SSIM, Pipeline.RAFT_SMALL_SSIM])
+def test_main_rule_trials_count_the_same_events_as_the_full_detection(
+    tied_videos: list[LabeledVideo], pipeline: Pipeline
+) -> None:
+    weak = 1.0 + FIXED_SETTINGS.detection.raft_small_min_delta * 1.2
+    videos = [
+        *tied_videos,
+        deletion_at(
+            SPIKE_FRAME,
+            Scene().spike(30, ssim_loss=0.3, farneback=weak, raft_small=weak).jump(SPIKE_FRAME),
+        ),
+    ]
+    trials = [
+        trial for trial in tune(videos, FIXED_SETTINGS).trials if trial["pipeline"] == pipeline
+    ]
+
+    for trial in trials:
+        config = replace(DEFAULT_CONFIG, **trial["thresholds"])
+        settings = replace(FIXED_SETTINGS, detection=config)
+        found = [len(detect(video.measured, settings).spans[pipeline]) for video in videos]
+        assert trial["tp"] + trial["fp"] == sum(found)
+    assert len({trial["fp"] for trial in trials}) > 1
 
 
 def test_tuning_records_every_trial_with_its_counts() -> None:
