@@ -147,7 +147,7 @@ RAFT Small 使用 TorchVision 官方 `Raft_Small_Weights.DEFAULT`，安裝階段
 
 ## 評估影片來源
 
-評估影片取自 [Pexels](https://www.pexels.com/)、[Pixabay](https://pixabay.com/)、[Coverr](https://coverr.co/) 與 [Mixkit](https://mixkit.co/)，只在本機使用，不隨專案提供。每部影片的作者與網址，以及尚待補齊的出處，見 [docs/video-sources.md](docs/video-sources.md)。
+評估影片取自 [Pexels](https://www.pexels.com/)、[Pixabay](https://pixabay.com/)、[Coverr](https://coverr.co/) 與 [Mixkit](https://mixkit.co/)，只在本機使用，不隨專案提供。每部影片的作者與網址見 [docs/video-sources.md](docs/video-sources.md)。
 
 ## 已知限制
 
