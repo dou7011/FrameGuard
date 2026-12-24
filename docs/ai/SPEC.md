@@ -1,7 +1,7 @@
 # FrameGuard 完整計畫規格書
 
 <!-- project-pilot:begin -->
-> 專案同步：W0093（P08）｜當前：P09（待開始）
+> 專案同步：W0094（P07）｜當前：P09（待開始）
 
 ## 實作與驗收現況
 
@@ -15,15 +15,15 @@
 | [P06 本機任務 API、取消清理與 CT-001 契約](phases/P06.md) | 已完成 | 4/4 | 5/5 | 通過 W0035 | 通過 W0033 | 通過 W0033 |
 | [P07 前端預覽、結果並列與精確播放器](phases/P07.md) | 已完成 | 5/5 | 8/8 | 通過 W0038 | 通過 W0037 | 通過 W0037 |
 | [P08 小規模評估、門檻固定與比較報表](phases/P08.md) | 已完成 | 17/17 | 24/24 | 通過 W0093 | 通過 W0092 | 通過 W0092 |
-| [P09 跨平台整合、交付文件與展示準備](phases/P09.md) | 待開始 | 0/5 | 0/5 | 未確認 | 未執行 | 未執行 |
+| [P09 跨平台整合、交付文件與展示準備](phases/P09.md) | 待開始 | 0/6 | 0/7 | 未確認 | 未執行 | 未執行 |
 
-最新紀錄：[W0093](WORKLOG.md) 人工驗收通過
+最新紀錄：[W0094](WORKLOG.md) 登記 CR-011，結果頁改版待重驗
 
-- 影響階段：P01、P02、P04、P05、P06、P07、P08、P09
+- 影響階段：P07、P09
 - 異動規則：無
 - 規則待辦：無
-- 變更與原因：依使用者明確回覆登記簽收，等待 P08 驗收的 7 個案件一併結案；無程式變更
-- 驗證：程式、測試、設定與契約檔與 W0092 相同；品質檢查沿用 W0092，本次僅文件變更，未重跑專案檢查；文件同步與一致性檢查通過
+- 變更與原因：使用者反映分析後影片與資料無法同時看到，講解時要來回捲動，因此結果頁改為左右兩欄。前端變更已提交為 7cc6a27、1fa807f；04212af 併入 `main` 的 P08 紀錄，沒有衝突，只有文件變更。P08 測試期間為避免共用紀錄衝突而延後登記，本次補上規格、階段、追溯與案件狀態。依階段順序，P08 簽收後不能重開 P07，因此重驗任務列在 P09
+- 驗證：`quality.py --project` 六項檢查通過：Python 556 項、Node 254 項、CT-001 提供端 26 項、Ruff、Ruff format、Biome；關卡開始時已追蹤的檔案沒有修改，執行期間與之後只改文件。合併前以無頭 Chrome 載入實際頁面與測試影片，分析結果直接餵給頁面，在 1280×640、1280×680、1440×900、2560×1300 不需捲動，標記、警告、焦點框與視窗按鍵符合預期，沒有主控台錯誤
 - 停在：尚未開始
 - 下一步：依核准結構補齊 README 三平台安裝、CPU／CUDA 權重準備、硬體需求、操作流程、資料生命週期、模型來源與授權、已知限制
 - 阻塞：無
@@ -40,6 +40,7 @@
 - [CR-008](changes/CR-008.md) 評估規模改為約 30 個來源，其中 10 個調參｜已完成｜W0093
 - [CR-009](changes/CR-009.md) 新增第二輪調參與測試，並使用 40 部獨立測試影片｜已完成｜W0093
 - [CR-010](changes/CR-010.md) 同一次凍結被壓縮殘差切斷時合併為一筆｜已完成｜W0093
+- [CR-011](changes/CR-011.md) 結果頁改為影片與資料同屏，並簡化整體外觀｜待驗收｜W0094
 - [ADR-001](decisions/ADR-001.md) 本機單一 Flask 程序＋spawn 分析子程序＋NDJSON 串流｜已採用｜W0001
 - [ADR-002](decisions/ADR-002.md) 範圍分為展示必備層與延伸層｜已採用｜W0001
 - [ADR-003](decisions/ADR-003.md) API 回應採 HTTP 狀態碼＋單一錯誤物件，不加外層包裝｜已採用｜W0029
@@ -108,7 +109,7 @@
 
 ### 現況
 
-P01～P08 已完成並經人工驗收：環境檢查、雙光流、影片讀取、測試資料產生器、單片分析、本機任務 API、網頁介面與評估工具都可使用。P08 的評估器、調參與比較報表已實作並通過自動測試，第一輪調參與測試已完成（W0082、W0085），第二輪的分組工具、資料集、調參、測試與新舊凍結規則的比較已完成（W0086、W0088～W0091），P08 已驗收通過（W0093）。P09 尚未開始。專案於 2026-12-21 從零建立，當時沒有任何程式或測試。
+P01～P08 已完成並經人工驗收：環境檢查、雙光流、影片讀取、測試資料產生器、單片分析、本機任務 API、網頁介面與評估工具都可使用。P08 的評估器、調參與比較報表已實作並通過自動測試，第一輪調參與測試已完成（W0082、W0085），第二輪的分組工具、資料集、調參、測試與新舊凍結規則的比較已完成（W0086、W0088～W0091），P08 已驗收通過（W0093）。結果頁已依 CR-011 改為影片與資料同屏，自動檢查通過，正式版 Chrome、Edge 尚待重驗（W0094）。P09 尚未開始。專案於 2026-12-21 從零建立，當時沒有任何程式或測試。
 
 ### 展示必備層（本規格 R01～R10、N01～N08）
 
@@ -189,10 +190,10 @@ YouTube 或遠端網址、攝影機錄製、帳號、資料庫、歷史紀錄、
 ### R07 結果檢視與播放（必備）
 
 - 使用者、觸發與前置：收到 `result`；伺服器已刪檔，前端保留原始 `File`。
-- 主流程：摘要（狀態、長度、有效影格、總耗時、端到端處理 FPS、裝置）；兩方法左右並列；共用凍結；事件表（類型、方法、接點或區間、幀號、理由、跳轉、重播）；Chart.js 曲線（diff、SSIM、兩種光流，共用時間軸、依量綱分圖、門檻與事件標記、可點擊定位）；影格對照截圖由隱藏播放器與 Canvas 擷取。播放器：播放、暫停、拖曳、時間與影格、0.25×／0.5×／1×、上一幀、下一幀。點事件暫停並定位起點；重播 `max(0, start_s−3)` 至 `min(duration_s, end_s+3)` 後暫停；切換事件、手動跳轉或逐幀取消舊停止條件；逐幀使用後端 `pts_s` 定位到目標幀顯示區間內部，以 `seeked` 與 `requestVideoFrameCallback` 的 `mediaTime` 核對；首尾禁用越界；快速連按以最後目標為準。
+- 主流程（呈現方式依 CR-011）：桌面寬度下在一個畫面內完成檢視，不捲動頁面。左側為影片、一張曲線、播放位置與播放按鈕；右側為狀態、兩種方法的刪幀數與共用的凍結數、事件清單，以及所選事件的位置、理由與判斷依據。結果出現時自動選取第一個事件，重播作用於所選事件。Chart.js 曲線（diff、SSIM、兩種光流）依量綱分圖，以按鈕切換、一次顯示一張，共用時間軸，有門檻、事件標記與時間刻度，可點擊或拖曳定位。按「並排對照」才在左側顯示異常前或凍結前的定格畫面，由隱藏播放器與 Canvas 擷取，標示時間與幀號；其餘對照影格由影片本身顯示，時間與幀號列在影片下方。「方法與影片資訊」視窗並列兩種方法的耗時、速度與裝置，以及影片資訊、邊界候選與標記說明。播放器：播放、暫停、拖曳、時間與影格、0.25×／0.5×／1×、上一幀、下一幀。點事件暫停並定位起點；重播 `max(0, start_s−3)` 至 `min(duration_s, end_s+3)` 後暫停；切換事件、手動跳轉或逐幀取消舊停止條件；逐幀使用後端 `pts_s` 定位到目標幀顯示區間內部，以 `seeked` 與 `requestVideoFrameCallback` 的 `mediaTime` 核對；首尾禁用越界；快速連按以最後目標為準。
 - 替代與失敗流程：無法精確定位時明示瀏覽器限制，不把近似定位標為精確（精確退路屬延伸 E1）；缺邊界幀時顯示原因。
 - 可觀察結果：Chrome／Edge 以帶可見幀號的 25、30、29.97 FPS 測試片逐幀，畫面幀號與 UI 一致。
-- 目前實作與證據：已實作於 `static/js/timeline.js`（時間軸與重播範圍）、`static/js/player.js`（定位、逐幀、重播與核對）、`static/js/controls.js`（按鈕與鍵盤）、`static/js/events.js`（事件合併與對照影格）、`static/js/results.js`、`static/js/charts.js`、`static/js/snapshots.js`（隱藏播放器與 Canvas，截圖為影片原始解析度），驗證見 W0037，人工驗收通過 W0038。瀏覽器時間以載入後第一個呈現影格的 `mediaTime` 校正，因部分影片的起始時間不為零；這類影片的瀏覽器長度較短，最後幾幀無法定位，畫面標示無法確認。同一接點由兩種方法檢出時合併為一列並列出兩種方法。重播中暫停再播放仍在原終點停止；切換事件、跳轉、拖曳或逐幀才取消停止條件。畫面離開已核對的影格後，再跳回也要收到新的回報才標示相符；播放中沒有影格回報，或最後一次回報已落後超過 0.5 秒時，位置依播放時間顯示（W0053）。結果顯示時清除分析期間的提示；跳轉、點擊曲線、方法標記、凍結灰底與刪幀直線都有自動測試（W0061）。
+- 目前實作與證據：已實作於 `static/js/timeline.js`（時間軸與重播範圍）、`static/js/player.js`（定位、逐幀、重播與核對）、`static/js/controls.js`（按鈕與鍵盤）、`static/js/events.js`（事件合併與對照影格）、`static/js/results.js`、`static/js/charts.js`、`static/js/snapshots.js`（隱藏播放器與 Canvas，截圖為影片原始解析度），驗證見 W0037，人工驗收通過 W0038。瀏覽器時間以載入後第一個呈現影格的 `mediaTime` 校正，因部分影片的起始時間不為零；這類影片的瀏覽器長度較短，最後幾幀無法定位，畫面標示無法確認。同一接點由兩種方法檢出時合併為一列並列出兩種方法。重播中暫停再播放仍在原終點停止；切換事件、跳轉、拖曳或逐幀才取消停止條件。畫面離開已核對的影格後，再跳回也要收到新的回報才標示相符；播放中沒有影格回報，或最後一次回報已落後超過 0.5 秒時，位置依播放時間顯示（W0053）。結果顯示時清除分析期間的提示；跳轉、點擊曲線、方法標記、凍結灰底與刪幀直線都有自動測試（W0061）。CR-011 的新畫面已實作：`static/js/comparison.js` 負責並排對照，`static/js/charts.js` 負責切換曲線與時間刻度，凍結改以淺橘色區塊標示；自動檢查通過 W0094，正式版 Chrome、Edge 由 P09-T06 重驗。
 
 ### R08 測試資料產生器（必備）
 
@@ -234,7 +235,7 @@ YouTube 或遠端網址、攝影機錄製、帳號、資料庫、歷史紀錄、
 
 ```
 瀏覽器（index.html＋app.js 流程；session.js 分析與取消；player.js／timeline.js 播放定位；
-        results.js／charts.js／snapshots.js 結果；api.js／responses.js／ndjson.js／validation.js 請求、解析與檢查；保留原始 File）
+        results.js／charts.js／comparison.js／snapshots.js 結果；api.js／responses.js／ndjson.js／validation.js 請求、解析與檢查；保留原始 File）
    │ 同源 fetch（octet-stream 上傳；NDJSON 回應）
 Flask 程序（app.py：路由、同源檢查、no-store；request_handler.py：可中止的上傳讀取；
             jobs.py：單一任務登錄、取消；job_events.py：串流事件與心跳；
@@ -245,7 +246,7 @@ Flask 程序（app.py：路由、同源檢查、no-store；request_handler.py：
 
 - 依賴方向：`app.py → jobs.py → job_worker.py → job_events.py → detectors/*`；`detectors/` 不引用 Flask；`experiments/` 只引用 `detectors/` 與 `config.py`。
 - 失敗模式：模型缺失 → `MODEL_NOT_READY`（串流前 503 或串流 `error`）；CUDA 失敗 → CPU 重算；光流方法失敗 → `ANALYSIS_FAILED`；子程序卡在原生推論 → 寬限後終止；清理失敗 → 重試後回 `500`／`error` 的 `CLEANUP_FAILED`；其他例外 → `INTERNAL_ERROR`，不回堆疊（第 5 章錯誤碼）。
-- 目錄依計畫書 §3.2，另加 `pyproject.toml`、`requirements-dev.txt`、`biome.json`、`LICENSE`、`THIRD_PARTY_NOTICES`、`scripts/check_env.py`、`static/js/ndjson.js`（逐行解析）、`static/js/responses.js`（HTTP 回應判讀）、`static/js/validation.js`（欄位檢查）、`static/js/outcomes.js`（結果與錯誤類型）、`static/js/contract.js`（契約的列舉值）、`static/js/api.js`（API 請求）、`static/js/session.js`（分析流程）、`static/js/timeline.js`、`static/js/controls.js`、`static/js/events.js`、`static/js/labels.js`、`static/js/progress.js`、`static/js/results.js`、`static/js/snapshots.js`、`static/js/dom.js`、`workspace.py`（任務目錄）、`api_errors.py`（錯誤碼、狀態與訊息）、`request_handler.py`（連線處理）、`job_events.py`（串流事件）、`job_worker.py`（分析子程序）、`structured_log.py`（結構化日誌）、`tests/js/`、`tests/manual/frontend_checklist.md`；`detectors/`、`scripts/`、`experiments/` 為套件（含 `__init__.py`）以支援 `python -m`。
+- 目錄依計畫書 §3.2，另加 `pyproject.toml`、`requirements-dev.txt`、`biome.json`、`LICENSE`、`THIRD_PARTY_NOTICES`、`scripts/check_env.py`、`static/js/ndjson.js`（逐行解析）、`static/js/responses.js`（HTTP 回應判讀）、`static/js/validation.js`（欄位檢查）、`static/js/outcomes.js`（結果與錯誤類型）、`static/js/contract.js`（契約的列舉值）、`static/js/api.js`（API 請求）、`static/js/session.js`（分析流程）、`static/js/timeline.js`、`static/js/controls.js`、`static/js/events.js`、`static/js/labels.js`、`static/js/progress.js`、`static/js/results.js`、`static/js/comparison.js`（並排對照）、`static/js/snapshots.js`、`static/js/dom.js`、`workspace.py`（任務目錄）、`api_errors.py`（錯誤碼、狀態與訊息）、`request_handler.py`（連線處理）、`job_events.py`（串流事件）、`job_worker.py`（分析子程序）、`structured_log.py`（結構化日誌）、`tests/js/`、`tests/manual/frontend_checklist.md`；`detectors/`、`scripts/`、`experiments/` 為套件（含 `__init__.py`）以支援 `python -m`。
 - 核心函式邊界依計畫書 §6.1（`probe_video`、`iter_frames`、`compute_shared`、`compute_farneback`、`compute_raft`、`detect_events`、`analyze_video`），實作時加入完整型別與資料結構。
 - 重大決策：[ADR-001](decisions/ADR-001.md) 本機單一 Flask＋spawn 子程序＋NDJSON；[ADR-002](decisions/ADR-002.md) 範圍分兩層；[ADR-003](decisions/ADR-003.md) API 回應採 HTTP 狀態碼＋單一錯誤物件，不加外層包裝。
 - 有效規則見 [RULES.md](RULES.md)：CORE、GIT、TEST、PY（PY-04 例外）、FLASK（FLASK-04 例外）、API、JS、WEB（WEB-03 精簡版）、LOCAL-01～LOCAL-03。
@@ -254,7 +255,7 @@ Flask 程序（app.py：路由、同源檢查、no-store；request_handler.py：
 
 ### 畫面
 
-單一頁面依狀態切換：選檔 → 預覽 → 分析中（上傳中、驗證中、模型準備中、逐幀分析中、整理結果中、清理中、取消中；上傳與分析進度分開；未知進度用不定進度條；顯示已完成對數、預估總對數、經過時間、RAFT 裝置）→ 結果（第 3 章 R07）或錯誤（明確原因＋重新選擇）。不導向需要伺服器重新讀檔的結果網址。無障礙依 WEB-03 精簡版（N04）；只驗收桌面寬度。
+單一頁面依狀態切換：選檔 → 預覽 → 分析中（上傳中、驗證中、模型準備中、逐幀分析中、整理結果中、清理中、取消中；上傳與分析進度分開；未知進度用不定進度條；顯示已完成對數、預估總對數、經過時間、RAFT 裝置）→ 結果（第 3 章 R07）或錯誤（明確原因＋重新選擇）。不導向需要伺服器重新讀檔的結果網址。結果分左右兩欄，視窗不小於 1280×640 時不捲動頁面；事件很多時，事件清單與判斷依據在各自的區塊內捲動（CR-011）。無障礙依 WEB-03 精簡版（N04）；只驗收桌面寬度。
 
 ### API
 
@@ -322,7 +323,7 @@ Flask 程序（app.py：路由、同源檢查、no-store；request_handler.py：
 
 ### N04 無障礙（WEB-03 精簡版）
 
-語意化 HTML、標籤、焦點可見、鍵盤可完成選檔→分析→播放→逐幀（空白鍵、方向鍵）、狀態不只靠顏色、錯誤可讀；只驗收桌面寬度。
+語意化 HTML、標籤、焦點可見、鍵盤可完成選檔→分析→播放→逐幀（空白鍵、方向鍵）、狀態不只靠顏色、錯誤可讀；只驗收桌面寬度。「方法與影片資訊」視窗開著時，空白鍵與方向鍵不控制影片，按 Esc 關閉（CR-011）。
 
 ### N05 繁體中文
 
@@ -389,6 +390,8 @@ PyTorch 維持 2.7.1：升級可能改變光流數值與 CUDA 相容性，須重
 | N06 | [P08](phases/P08.md)；P04、P05 | P08-T01、P08-T07 耗時與 FPS 統計、量測工具改用正式影格 | 評估報表 | P08-AC02、P08-AC03、P08-AC12 失敗耗時排除、分方法耗時 | P08-AC02 失敗耗時排除與分方法耗時自動測試通過 W0044；P08-AC12 自動測試通過 W0053；P08-AC03 以實際影片測試通過 W0085 |
 | R10 | [P09](phases/P09.md)；P08 | P09-T01、P09-T02、P09-T04 README、跨平台實測、展示準備 | README、展示錄影 | P09-AC01、P09-AC02 新環境離線分析、未實測標示 | 未測 |
 | N05 | [P09](phases/P09.md)；P07 | P09-T05 端到端回歸與繁中檢查 | 驗收紀錄 | P09-AC03、P09-AC04 全清單通過、錯誤訊息繁中 | 未測 |
+| R07 | [P09](phases/P09.md)；P07 | P09-T06 結果頁改版後重驗（CR-011） | `templates/index.html`、`static/css/style.css`、`static/js/app.js`、`static/js/results.js`、`static/js/charts.js`、`static/js/comparison.js`、`static/js/events.js`、`static/js/labels.js`、`static/js/dom.js`、`tests/manual/frontend_checklist.md` | P09-AC06、P09-AC07 同屏檢視、並排對照、缺少影格與無法核對的說明 | 自動檢查通過 W0094；正式版 Chrome、Edge 未測 |
+| N04 | [P09](phases/P09.md)；P07 | P09-T06 結果頁改版後的鍵盤操作（CR-011） | `templates/index.html`、`static/js/controls.js` | P09-AC06、P09-AC07 以鍵盤選取事件、視窗開著時按鍵不控制影片 | 自動檢查通過 W0094；正式版 Chrome、Edge 未測 |
 | N07 | [P09](phases/P09.md)；P02、P07 | P09-T02 斷網實測 | 驗收紀錄 | P09-AC01、P09-AC05 斷網分析、無外部請求 | 未測 |
 | N08 | [P08](phases/P08.md)；P01 | P08-T04 依賴漏洞處理與授權清單（CR-004） | `requirements*.txt`、`THIRD_PARTY_NOTICES` | P08-AC04、P08-AC05 授權清單與漏洞處理 | 自動驗證通過 W0047 |
 | N08 | [P09](phases/P09.md)；P01 | P09-T03、P09-T05 交付前複查漏洞與授權、關卡重跑 | `THIRD_PARTY_NOTICES`、稽核結果 | P09-AC02、P09-AC03 漏洞與授權處理、關卡全通過 | 未測 |
@@ -454,6 +457,7 @@ P09 納入計畫書 §8.1 全部驗收清單：真實雙光流、錯誤訊息、
 | D19 2026-12-23 | 評估規模與分組 | 約 30 個來源，以 `--tune-sources 10` 分出 10 個調參、其餘測試；代價是處理時間增加（[CR-008](changes/CR-008.md)） | R09／P08 | 使用者回覆、W0064 |
 | D20 2026-12-24 | 第二輪調參與測試 | 第一輪完成後，以現有 43 個來源全部調參、40 個新來源測試，兩輪結果都保留；代價是需修改產生器的分組方式並增加分析時間（[CR-009](changes/CR-009.md)） | R08、R09／P08 | 使用者回覆、W0080 |
 | D21 2026-12-24 | 一次凍結被關鍵影格切成兩筆 | 第二輪調參前修正，只合併相隔 1 組壓縮殘差的兩段；代價是兩輪規則不同，須註明（[CR-010](changes/CR-010.md)） | R03、R09／P08 | 使用者回覆、W0087 |
+| D22 2026-12-25 | 結果頁的排法 | 影片與資料同屏的左右排法；代價是 P07 的前端須重驗，事件很多時在區塊內捲動（[CR-011](changes/CR-011.md)） | R07、N04／P07、P09 | 使用者回覆、W0094 |
 
 - W0007：P01人工驗收通過，階段由待驗收改為已完成；需求、規格與驗收條件無變更，P02仍待開始且未取得開工授權。
 
@@ -478,6 +482,7 @@ P09 納入計畫書 §8.1 全部驗收清單：真實雙光流、錯誤訊息、
 
 ### 規格演進與實作證據
 
+- W0094：登記 CR-011，修訂 R07 主流程的呈現方式與第 5 章畫面，N04 補上視窗的按鍵行為，第 1 章現況、第 4 章檔案與第 8 章 R07、N04 同步更新，新增 D22、P09-T06、P09-AC06、P09-AC07；依據為使用者選定的排法。P07-AC03 原條文與簽收保留，新的截圖條件寫在 P09-AC06。分析流程、判定規則、門檻、播放定位與 CT-001 不變。
 - W0093：P08 驗收通過，CR-004、CR-005、CR-006、CR-007、CR-008、CR-009、CR-010 結案；第 1 章現況、E4 與待決問題更新進度，需求、門檻、判定規則、指標與 CT-001 不變。
 - W0092：P08 送驗，第 1 章現況與待決問題更新進度，兩輪成績的檢視合併為一項；需求、門檻、判定規則、指標與 CT-001 不變。
 - W0091：CR-009 與 CR-010 的第二輪比較完成，第 1 章現況、R03 現況、第 8 章 R03、R09 與待決問題更新進度；凍結規則、門檻、需求、指標與 CT-001 不變。

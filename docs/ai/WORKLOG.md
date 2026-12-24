@@ -1733,3 +1733,24 @@
 - 人工決定：通過
 - 驗收依據：使用者於 2026-12-25 明確回覆「P08 驗收通過」；回覆未附抽查案例的操作結果、瀏覽器或作業系統資訊，W0092 所列的已知限制仍然成立
 - 交接：W0092、W0093 的變更未提交；`feat/p08-evaluation-run` 尚未合併至 `main`。P09 仍為待開始，未取得開工授權不得實作
+
+## W0094 P07 登記 CR-011，結果頁改版待重驗
+
+- 時間與工作者：2026-12-25T01:17+08:00，Claude Code（CR-011 登記）
+- 開工確認：使用者看過樣張後選定左右排法，要求直接採用，並要求修正程式碼審查的 15 項發現；本次回覆「併入並補紀錄」。不包含 P09 開工、本次文件的提交、推送與合併至 `main` 的授權
+- 任務與狀態：CR-011 的程式與自動檢查完成，由實作中改為待驗收；新增 P09-T06、P09-AC06、P09-AC07，皆未執行。P07 維持已完成並保留 W0038 簽收，P09 維持待開始
+- 規格確認：V1 沿用；依 CR-011 修訂 R07 的呈現方式與第 5 章畫面，其餘需求不變
+- 影響階段：P07、P09
+- 異動規則：無
+- 規則待辦：無
+- 管理項目：CR-011
+- 變更與原因：使用者反映分析後影片與資料無法同時看到，講解時要來回捲動，因此結果頁改為左右兩欄。前端變更已提交為 7cc6a27、1fa807f；04212af 併入 `main` 的 P08 紀錄，沒有衝突，只有文件變更。P08 測試期間為避免共用紀錄衝突而延後登記，本次補上規格、階段、追溯與案件狀態。依階段順序，P08 簽收後不能重開 P07，因此重驗任務列在 P09
+- 工作區：feat/p07-side-by-side;head=04212af;working_tree=clean;python=3.12.3;torch=2.7.1;device=cpu;ffmpeg=7.1
+- 關卡結果：{"baseline":"feat/p07-side-by-side;head=04212af;working_tree=clean;python=3.12.3;torch=2.7.1;device=cpu;ffmpeg=7.1","config":"5cc30d55621e731259acb4350f23d6cc26123e6db6f3f3d4550de645df0fb434","contracts":["CT-001"],"checks":[{"name":"Ruff lint","cwd":".","argv":["ruff","check","."],"exitCode":0},{"name":"Ruff format","cwd":".","argv":["ruff","format","--check","."],"exitCode":0},{"name":"Biome","cwd":".","argv":["npx","--yes","@biomejs/biome@2.3.10","check","static/js","tests/js"],"exitCode":0},{"name":"pytest","cwd":".","argv":["python","-m","pytest"],"exitCode":0},{"name":"CT-001 消費端","cwd":".","argv":["node","--test","tests/js/*.test.js"],"exitCode":0},{"name":"CT-001 提供端","cwd":".","argv":["python","-m","pytest","tests/contracts"],"exitCode":0}],"time":"2026-12-24T17:17:05.209114+00:00"}
+- 驗證：`quality.py --project` 六項檢查通過：Python 556 項、Node 254 項、CT-001 提供端 26 項、Ruff、Ruff format、Biome；關卡開始時已追蹤的檔案沒有修改，執行期間與之後只改文件。合併前以無頭 Chrome 載入實際頁面與測試影片，分析結果直接餵給頁面，在 1280×640、1280×680、1440×900、2560×1300 不需捲動，標記、警告、焦點框與視窗按鍵符合預期，沒有主控台錯誤
+- 驗證失效：P07-AC01～P07-AC08 的瀏覽器證據（W0037、W0038）以舊畫面取得，不能用來證明新畫面；重驗見 P09-T06
+- 已知限制：尚未透過實際服務操作新畫面，正式版 Chrome、Edge 未測。這台 Mac 沒有安裝 `ffmpeg`、`ffprobe`，測試使用 `imageio_ffmpeg` 附的 FFmpeg 7.1；Python 為 3.12.3，專案目標為 3.11；Flask 為 3.1.2，`requirements.txt` 固定為 3.1.3
+- 人工決定：排法已核准；新畫面未簽收
+- 驗收依據：無，P09-AC06、P09-AC07 未測
+- 人工步驟：取得啟動服務與 P09 的授權後，依 `tests/manual/frontend_checklist.md` 在 Chrome、Edge 逐項操作並填寫結果
+- 交接：W0094 的文件變更未提交；04212af 未推送，`origin/feat/p07-side-by-side` 停在 1fa807f，尚未合併至 `main`。`experiments/output_test`、`output_test_mini`、`output_test_mini_repeat`、`output_test_repeat`、`output_tune`、`output_tune_mini` 是先前的評估輸出，未追蹤，不提交
