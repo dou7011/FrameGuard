@@ -1675,3 +1675,24 @@
 - 人工決定：新舊凍結規則的比較待使用者確認；未授權提交、推送與合併；未人工簽收
 - 驗收依據：P08-AC22 通過（使用者尚未檢視）；P08-AC24 仍未測
 - 交接：W0090 的變更未提交；W0089 已提交並推送至 `origin/feat/p08-evaluation-run`（5d83d35），未合併。下一步使用 `experiments/output/test-round2/measurements` 的特徵，不必重新分析影片
+
+## W0091 P08 比較新舊凍結規則，第二輪有改善
+
+- 時間與工作者：2026-12-25T00:37+08:00，Claude Code（凍結規則比較）
+- 開工確認：使用者回覆「執行第 1 步，然後停止：用第二輪測試結果比較新舊凍結規則，記錄是否改善」
+- 任務與狀態：P08-T16、P08-AC24 完成，P08 的任務與驗收證據全部齊備；P08 維持進行中，待使用者確認後送驗
+- 規格確認：V1 沿用；需求、判定規則、門檻與驗收條件不變
+- 影響階段：P04、P05、P07、P08
+- 異動規則：無
+- 規則待辦：無
+- 管理項目：CR-009、CR-010
+- 變更與原因：以已存的特徵分別套用修正前（c5d1d53 的前一版）與目前的 `detectors/events.py`，結論寫入 `docs/evaluation-results.md`；程式與設定沒有修改，沒有重新分析影片
+- 第二輪測試組（TP／FP／FN、F1、平均 IoU）：舊規則 120／7／0、0.972、0.940；新規則 120／0／0、1.000、0.956。切斷 7 次降為 0，錯誤合併 0 次。只計至少 0.5 秒時，107／3／13 變為 107／0／13
+- 工作區：feat/p08-evaluation-run;head=848bee6;working_tree=modified（只有文件）;python=3.11.9;torch=2.7.1+cu128;gpu=RTX5060Ti
+- 關卡結果：{"baseline":"feat/p08-evaluation-run;head=848bee6;working_tree=clean;python=3.11.9;torch=2.7.1+cu128;gpu=RTX5060Ti","config":"5cc30d55621e731259acb4350f23d6cc26123e6db6f3f3d4550de645df0fb434","contracts":["CT-001"],"checks":[{"name":"Ruff lint","cwd":".","argv":["ruff","check","."],"exitCode":0},{"name":"Ruff format","cwd":".","argv":["ruff","format","--check","."],"exitCode":0},{"name":"Biome","cwd":".","argv":["npx","--yes","@biomejs/biome@2.3.10","check","static/js","tests/js"],"exitCode":0},{"name":"pytest","cwd":".","argv":["python","-m","pytest"],"exitCode":0},{"name":"CT-001 消費端","cwd":".","argv":["node","--test","tests/js/*.test.js"],"exitCode":0},{"name":"CT-001 提供端","cwd":".","argv":["python","-m","pytest","tests/contracts"],"exitCode":0}],"time":"2026-12-24T16:37:43.758857+00:00"}
+- 驗證：舊規則重算第一輪測試組為 99／10／0，新規則重算第二輪為 120／0／0，都與正式報表相同；刪幀結果在新舊規則下完全相同。`quality.py --project` 六項檢查通過：Python 556 項（319.68 秒）、Node 226 項、提供端契約 26 項、Ruff、Ruff format、Biome；關卡執行期間與之後只改文件
+- 驗證失效：無；程式與 W0090 相同
+- 已知限制：兩輪影片都由同一個工具編碼，關鍵影格間隔相同，不能推論到所有編碼方式。對照用的只用 SSIM 管線有 8 次合併發生在正常的靜止畫面，原本就是誤報，不影響網頁使用的合併規則
+- 人工決定：P08 送驗待使用者確認；未授權提交、推送與合併；未人工簽收
+- 驗收依據：P08-AC24 通過（使用者尚未檢視）
+- 交接：W0091 的變更未提交；W0090 已提交並推送至 `origin/feat/p08-evaluation-run`（848bee6），未合併
