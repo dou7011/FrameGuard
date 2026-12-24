@@ -137,7 +137,13 @@ RTX 50 系列必須使用上面的 `cu128` 版，較舊的 CUDA 版不支援。
 .venv\Scripts\python -m experiments.generate_test --tune-input datasets\original --test-input datasets\original_test_ready --output datasets\generated_round2 --seed 42 --workers 6
 ```
 
-**第二輪測試還不能執行**，要先完成第二輪調參並把門檻寫入設定。
+第二輪調參以下列指令完成，門檻已寫入設定（W0089）：
+
+```powershell
+.venv\Scripts\python -m experiments.evaluate --dataset datasets\generated_round2 --split tune --output experiments\output\tune-round2
+```
+
+**第二輪測試要等使用者確認才執行**，開始後不得回頭改門檻。
 
 | 用途 | 影片 | 資料夾 |
 | --- | --- | --- |
@@ -147,7 +153,7 @@ RTX 50 系列必須使用上面的 `cu128` 版，較舊的 CUDA 版不支援。
 - [x] 第二輪測試集已下載、剪輯並核對，來源記在 `docs/video-sources.md`。
 - [x] 第一輪完成後，確認開始修改工具並產生資料集。
 - [x] 第二輪資料集已產生並核對：調參 301 個、測試 280 個版本，沒有失敗（W0088）。
-- [ ] 第二輪門檻寫入設定前，不要用這 40 部影片跑偵測，也不要放進網頁分析看結果。
+- [x] 第二輪門檻寫入設定前，不要用這 40 部影片跑偵測，也不要放進網頁分析看結果。
 - [ ] 第二輪測試完成後，用同一份特徵分別套用新舊凍結規則，把成績、切斷次數與錯誤合併次數填入 `docs/evaluation-results.md`，並寫明是否改善（CR-010、P08-AC24）；變差也照實記錄。
 - [ ] 不要把這 40 部放進 `datasets\original`，也不要改名、重新轉檔或依成績換片。
 - [ ] 第一輪的資料集與報表不要刪除，兩輪結果都要保留。

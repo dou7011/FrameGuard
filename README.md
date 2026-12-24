@@ -78,7 +78,7 @@ python -m detectors.analyzer 影片.mp4
 - 結果以 JSON 輸出到標準輸出，進度與錯誤輸出到標準錯誤；失敗時結束碼為 1，且不輸出結果。
 - `methods` 分別列出兩種光流的疑似刪幀，`shared.freeze_events` 是共用的疑似凍結，`shared.undetermined_intervals` 是無法判定區間（前後活動不足，分不出自然靜止與凍結）。
 - `boundary_candidates` 是落在凍結起點到恢復點之間的刪幀候選，只供參考，不算刪幀。
-- 判定參數集中在 `config.py`，刪幀與凍結門檻由 10 部實拍影片的調參組選出；第一輪以另外 33 部測試，成績與限制見[測試結果](docs/evaluation-results.md)。
+- 判定參數集中在 `config.py`，刪幀與凍結門檻由第二輪的 43 部實拍影片選出，數值見[參數表](docs/tuning-parameters.md)。第二輪測試尚未執行；[第一輪測試結果](docs/evaluation-results.md)使用的是第一輪門檻。
 
 ## 測試方式
 

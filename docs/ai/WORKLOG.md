@@ -1631,3 +1631,25 @@
 - 人工決定：第二輪調參待確認開工；第二輪測試先不執行；未授權提交、推送與合併；未人工簽收
 - 驗收依據：無新增，P08-AC22 仍未測
 - 交接：W0082～W0088 的變更未提交。第二輪調參前，把第一輪 `experiments/output/tune/measurements` 與 `experiments/output/test/measurements` 複製到第二輪調參的輸出資料夾，可省去重新分析；第一輪的報表與資料集不得改寫
+
+## W0089 P08 完成第二輪調參並寫入門檻
+
+- 時間與工作者：2026-12-24T20:14+08:00，Claude Code（第二輪調參）
+- 開工確認：使用者回覆「執行第 1 步，然後停止：以 43 個來源進行第二輪調參，門檻寫入 config.py」
+- 任務與狀態：P08-T16 的調參部分完成，任務不勾選；P08 維持進行中
+- 規格確認：V1 沿用；需求、判定規則與驗收條件不變
+- 影響階段：P04、P08
+- 異動規則：無
+- 規則待辦：無
+- 管理項目：CR-009
+- 變更與原因：以 `datasets/generated_round2` 的調參組選出門檻並寫入 `config.py`，輸出在 `experiments/output/tune-round2`（不入庫）。301 個版本都沿用第一輪的量測結果，第一輪的檔案沒有更動。README、`docs/tuning-parameters.md` 與操作清單同步更新
+- 選定門檻：主規則 SSIM 損失 0.06、Farneback 0.6、RAFT Small 0.4；凍結差異 0.0375、SSIM 0.999；單特徵 diff 2.4、ssim 0.06、farneback 1.6、raft_small 2.5、freeze_diff 0.0375、freeze_ssim 0.99975。選擇方式與 W0082 相同
+- 調參組結果（F1、TP／FP／FN）：raft_small_ssim 0.439、74／134／55；farneback_ssim 0.405、76／170／53；ssim 0.312、89／353／40；farneback 0.267、44／156／85；diff 0.238、92／552／37；raft_small 0.177、40／284／89；freeze 與 freeze_diff 1.000、129／0／0；freeze_ssim 0.992、128／1／1
+- 工作區：feat/p08-evaluation-run;head=483c02c;working_tree=modified;python=3.11.9;torch=2.7.1+cu128;gpu=RTX5060Ti
+- 關卡結果：{"baseline":"feat/p08-evaluation-run;head=483c02c;working_tree=modified;python=3.11.9;torch=2.7.1+cu128;gpu=RTX5060Ti","config":"5cc30d55621e731259acb4350f23d6cc26123e6db6f3f3d4550de645df0fb434","contracts":["CT-001"],"checks":[{"name":"Ruff lint","cwd":".","argv":["ruff","check","."],"exitCode":0},{"name":"Ruff format","cwd":".","argv":["ruff","format","--check","."],"exitCode":0},{"name":"Biome","cwd":".","argv":["npx","--yes","@biomejs/biome@2.3.10","check","static/js","tests/js"],"exitCode":0},{"name":"pytest","cwd":".","argv":["python","-m","pytest"],"exitCode":0},{"name":"CT-001 消費端","cwd":".","argv":["node","--test","tests/js/*.test.js"],"exitCode":0},{"name":"CT-001 提供端","cwd":".","argv":["python","-m","pytest","tests/contracts"],"exitCode":0}],"time":"2026-12-24T12:14:47.524680+00:00"}
+- 驗證：分析失敗 0 部，`edge_thresholds` 與 `warnings` 皆為空；寫入後重跑調參，`tuning.json`、`metrics.json`、`metrics.csv`、`cases.csv` 逐位元相同，且門檻與 `config.py` 一致。`quality.py --project` 六項檢查通過：Python 556 項（297.78 秒）、Node 226 項、提供端契約 26 項、Ruff、Ruff format、Biome；關卡之後只改文件
+- 驗證失效：W0087 關卡結果因修改 `config.py` 而失效，由本次結果取代
+- 已知限制：調參組成績不是測試成績。同一批影片上，第二輪門檻比第一輪誤報少、漏判多，主規則 F1 只提高 0.006～0.010。夜店跳舞的閃燈仍是最大的誤報來源（Farneback 170 次中 106 次、RAFT Small 134 次中 47 次），影片保留
+- 人工決定：第二輪測試待使用者確認；未授權提交、推送與合併；未人工簽收
+- 驗收依據：無新增，P08-AC22、P08-AC24 仍未測
+- 交接：W0089 的變更未提交；W0082～W0088 已提交並推送至 `origin/feat/p08-evaluation-run`（483c02c），未合併。第二輪測試使用 `--tuning experiments/output/tune-round2/tuning.json`，執行前後不得修改 `config.py` 與判定規則
