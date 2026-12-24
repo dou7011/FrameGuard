@@ -1696,3 +1696,40 @@
 - 人工決定：P08 送驗待使用者確認；未授權提交、推送與合併；未人工簽收
 - 驗收依據：P08-AC24 通過（使用者尚未檢視）
 - 交接：W0091 的變更未提交；W0090 已提交並推送至 `origin/feat/p08-evaluation-run`（848bee6），未合併
+
+## W0092 P08 送驗，等待人工驗收
+
+- 時間與工作者：2026-12-25T00:56+08:00，Claude Code（P08 送驗）
+- 開工確認：使用者回覆「執行第 1 步，然後停止：P08 送驗，由使用者檢視兩輪成績」
+- 任務與狀態：P08-T01～P08-T17 已落實，P08-AC01～P08-AC24 都有證據；P08 由進行中改為待驗收
+- 規格確認：V1 沿用；需求、判定規則、門檻與驗收條件不變
+- 影響階段：P08
+- 異動規則：無
+- 規則待辦：無
+- 管理項目：無
+- 變更與原因：更新階段狀態；操作清單第 7 節增加 4 個抽查案例，README 改為兩輪都已完成；程式與設定沒有修改。W0091 的「工作區」與關卡識別不一致，不能作為送驗證據，因此以相同程式重跑關卡，W0091 不改寫；P08 的契約測試由不適用更正為 CT-001 的實際結果
+- 工作區：feat/p08-evaluation-run;head=f4c126d;working_tree=modified;python=3.11.9;torch=2.7.1+cu128;gpu=RTX5060Ti
+- 關卡結果：{"baseline":"feat/p08-evaluation-run;head=f4c126d;working_tree=modified;python=3.11.9;torch=2.7.1+cu128;gpu=RTX5060Ti","config":"5cc30d55621e731259acb4350f23d6cc26123e6db6f3f3d4550de645df0fb434","contracts":["CT-001"],"checks":[{"name":"Ruff lint","cwd":".","argv":["ruff","check","."],"exitCode":0},{"name":"Ruff format","cwd":".","argv":["ruff","format","--check","."],"exitCode":0},{"name":"Biome","cwd":".","argv":["npx","--yes","@biomejs/biome@2.3.10","check","static/js","tests/js"],"exitCode":0},{"name":"pytest","cwd":".","argv":["python","-m","pytest"],"exitCode":0},{"name":"CT-001 消費端","cwd":".","argv":["node","--test","tests/js/*.test.js"],"exitCode":0},{"name":"CT-001 提供端","cwd":".","argv":["python","-m","pytest","tests/contracts"],"exitCode":0}],"time":"2026-12-24T16:56:34.162406+00:00"}
+- 驗證：`docs/evaluation-results.md` 兩輪比較表的 18 列與各自 `metrics.json` 逐格相同；43 個調參來源與 40 個測試來源沒有重疊；兩輪失敗皆為 0，`is_tuning_verified` 皆為 `true`。`quality.py --project` 六項檢查通過：Python 556 項（319.68 秒）、Node 226 項、CT-001 提供端 26 項、Ruff、Ruff format、Biome；工作區的變更只有文件
+- 已知限制：誤報與漏判案例由 AI 核對，尚無人工抽查；正式版 Chrome、Edge 的 P08 前端修改未由 AI 實測
+- 人工決定：未簽收；未授權提交、推送與合併
+- 驗收依據：P08-AC01～P08-AC24 的證據見階段檔第 3 章
+- 人工步驟：依 `tests/manual/evaluation_checklist.md` 第 7 節檢視兩輪成績並抽查案例，回覆「P08 驗收通過」或列出有問題的項目
+- 交接：W0092 的變更未提交；W0091 已提交並推送至 `origin/feat/p08-evaluation-run`（f4c126d），未合併。未取得確認前不得標記已完成或開始 P09
+
+## W0093 P08 人工驗收通過
+
+- 時間與工作者：2026-12-25T00:59+08:00，Claude Code（人工驗收登記）
+- 任務與狀態：P08-T01～P08-T17 已全部完成；P08-AC01～P08-AC24 已人工驗收通過；P08 由待驗收改為已完成
+- 開工確認：P08 沿用 W0039 的開工授權；本次人工決定不包含 P09 開工、提交、推送或合併授權
+- 規格確認：V1 沿用，未變更需求與驗收條件
+- 影響階段：P01、P02、P04、P05、P06、P07、P08、P09
+- 異動規則：無
+- 規則待辦：無
+- 管理項目：CR-004、CR-005、CR-006、CR-007、CR-008、CR-009、CR-010
+- 變更與原因：依使用者明確回覆登記簽收，等待 P08 驗收的 7 個案件一併結案；無程式變更
+- 工作區：feat/p08-evaluation-run;head=f4c126d;working_tree=modified（只有文件）
+- 驗證：程式、測試、設定與契約檔與 W0092 相同；品質檢查沿用 W0092，本次僅文件變更，未重跑專案檢查；文件同步與一致性檢查通過
+- 人工決定：通過
+- 驗收依據：使用者於 2026-12-25 明確回覆「P08 驗收通過」；回覆未附抽查案例的操作結果、瀏覽器或作業系統資訊，W0092 所列的已知限制仍然成立
+- 交接：W0092、W0093 的變更未提交；`feat/p08-evaluation-run` 尚未合併至 `main`。P09 仍為待開始，未取得開工授權不得實作
