@@ -95,6 +95,8 @@ node --test tests/js/
 python3 docs/ai/quality.py
 ```
 
+2026-12-24 以前在 Windows 取得的專案，更新後若 Biome 回報格式錯誤，是前端檔案還保留 CRLF 換行。重新 `git clone` 到另一個資料夾即可，舊資料夾的影片與未提交的變更不會受影響。
+
 檢查依賴的已知漏洞（需連網；PyTorch 不在 `requirements.txt`，要另外檢查）：
 
 ```sh

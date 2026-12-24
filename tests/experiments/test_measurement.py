@@ -1,3 +1,5 @@
+import shutil
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
@@ -9,6 +11,8 @@ from experiments.environment import Hardware
 from experiments.measurement import MeasuredVideo, MeasurementCache
 from tests.experiments.scenes import Scene
 
+pytestmark = pytest.mark.usefixtures("machine_without_card")
+
 
 class CountingAnalyzer:
     def __init__(self, device: str = "cpu") -> None:
@@ -18,6 +22,16 @@ class CountingAnalyzer:
     def __call__(self, path: Path) -> AnalysisResult:
         self.calls += 1
         return Scene(device=self.device).jump(60).analysis_result()
+
+
+@pytest.fixture
+def read_measurement_version() -> Iterator[Callable[[], str]]:
+    def read() -> str:
+        measurement.measurement_version.cache_clear()
+        return measurement.measurement_version()
+
+    yield read
+    measurement.measurement_version.cache_clear()
 
 
 @pytest.fixture
@@ -58,6 +72,37 @@ def test_changed_measurement_code_invalidates_the_cache(
     MeasurementCache(tmp_path / "cache", analyze).measure(video)
 
     assert analyze.calls == 2
+
+
+@pytest.mark.parametrize("module", measurement.MEASUREMENT_MODULES)
+def test_measurement_version_changes_with_each_measurement_module(
+    module: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    read_measurement_version: Callable[[], str],
+) -> None:
+    source = Path(measurement.detectors.__file__).parent
+    for name in measurement.MEASUREMENT_MODULES:
+        shutil.copy(source / name, tmp_path / name)
+    monkeypatch.setattr(measurement.detectors, "__file__", str(tmp_path / "__init__.py"))
+    original = read_measurement_version()
+
+    with (tmp_path / module).open("ab") as file:
+        file.write(b"changed")
+
+    assert read_measurement_version() != original
+
+
+@pytest.mark.parametrize("package", measurement.MEASUREMENT_PACKAGES)
+def test_measurement_version_changes_with_each_package(
+    package: str, monkeypatch: pytest.MonkeyPatch, read_measurement_version: Callable[[], str]
+) -> None:
+    original = read_measurement_version()
+    installed = measurement.package_versions()
+
+    monkeypatch.setattr(measurement, "package_versions", lambda: {**installed, package: "changed"})
+
+    assert read_measurement_version() != original
 
 
 def test_cached_video_keeps_the_hardware_that_measured_it(

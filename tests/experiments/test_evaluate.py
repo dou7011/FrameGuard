@@ -100,7 +100,7 @@ class FakeDataset:
 
 
 @pytest.fixture
-def dataset(tmp_path: Path) -> FakeDataset:
+def dataset(tmp_path: Path, machine_without_card: None) -> FakeDataset:
     return FakeDataset(tmp_path / "data")
 
 

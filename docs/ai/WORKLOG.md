@@ -1350,3 +1350,76 @@
 - 人工決定：授權提交與推送；未授權合併；未人工簽收
 - 驗收依據：無新增
 - 交接：本紀錄隨提交納入，推送結果以 Git 為準。合併至 `main` 待使用者授權；影片不在 Git 內，須另外複製 `datasets/original`
+
+## W0074 P08 評估用電腦環境就緒並完成試跑
+
+- 時間與工作者：2026-12-24T09:33+08:00，Claude Code（P08 評估準備）
+- 開工確認：P08 已授權（W0039）；使用者確認這台即為評估用電腦，並要求開始準備環境與試跑短片
+- 任務與狀態：P08 維持已阻塞；任務與驗收勾選不變
+- 規格確認：V1 沿用；需求正文、判定規則與驗收條件不變
+- 影響階段：P08
+- 異動規則：無
+- 規則待辦：無
+- 管理項目：CR-008
+- 變更與原因：在 RTX 5060 Ti 16 GB 電腦安裝 Python 3.11.9，建立 `.venv` 並安裝固定版本套件、torch 2.7.1+cu128、torchvision 0.22.1+cu128，下載並核對 RAFT 權重。只改文件，程式未變更
+- 工作區：main;head=6b2fe60;working_tree=modified
+- 驗證：`check_env` 顯示 CUDA 可用；三部影片（240、507、965 幀）皆以 cuda 分析，未改用 CPU，每秒約 9.5～11 幀；真實模型測試 1 項通過；同一影片第二次量測沿用快取，未重新分析。43 部來源全部可採用，種子 42 分為調參 10 部、測試 33 部，兩組都有自然靜止與緩慢移動；一部 507 幀的來源試產 7 個版本，驗證失敗 0 部，費時 132 秒
+- 品質檢查：Ruff、文件一致性、node test 226 項、契約測試 26 項通過。Biome 因工作區為 CRLF 換行而失敗，改以 Git 內的 LF 內容檢查則通過。完整 pytest 519 項通過、2 項失敗：`test_interrupted_run_continues_from_measured_videos` 與 `test_measured_video_is_reused_without_analyzing_again` 的假結果標為 CPU，在有顯示卡的電腦會被當成需重測；停用 CUDA 後 2 項通過。這台電腦的完整品質關卡因此尚未通過，階段欄位沿用 W0061
+- 已知限制：推算產生資料集約 3～4 小時、分析約 5 小時（調參約 1.4 小時、測試約 3.6 小時）。調參組沒有快速移動影片，3 部都在測試組
+- 人工決定：授權準備環境與試跑；尚未授權開始產生資料集；未授權提交與推送；未人工簽收
+- 驗收依據：無新增
+- 交接：變更未提交。下一步由使用者決定開始時間，再產生資料集並跑調參組。上述 2 項測試與換行問題須在 P08 送驗前處理，待使用者同意後修正
+
+## W0075 P08 修正有顯示卡時失敗的測試與 JS 換行格式
+
+- 時間與工作者：2026-12-24T09:39+08:00，Claude Code（P08 修正）
+- 開工確認：P08 已授權（W0039）；使用者於 2026-12-24 回覆「先幫我修復問題吧」，同意修正 W0074 列出的 2 項測試與換行問題
+- 任務與狀態：P08-T14、P08-AC20 完成；P08 維持已阻塞
+- 規格確認：V1 沿用；需求正文、判定規則與既有驗收條件不變
+- 影響階段：P08
+- 異動規則：無
+- 規則待辦：無
+- 管理項目：CR-008
+- 變更與原因：`tests/experiments/test_measurement.py`、`test_evaluate.py` 的假結果標為 CPU，卻讀取實際電腦的顯示卡，改為固定使用沒有顯示卡的硬體資訊；新增 `.gitattributes`，讓 `static/js`、`tests/js` 固定使用 LF 換行。產品程式與評估器未變更
+- 工作區：fix/p08-windows-gpu-checks;head=6b2fe60;working_tree=modified
+- 驗證：修正前完整 pytest 為 519 項通過、2 項失敗，修正後 521 項全部通過。把快取改成永不沿用、不看程式版本、不看影片內容，對應的測試都會失敗，確認後已還原
+- 品質檢查：在 RTX 5060 Ti 電腦把 `quality.json` 的項目分開平行執行，全部退出碼 0：Ruff lint 與 format、Biome 33 檔、pytest 521 項（含 CT-001 提供端 26 項）、CT-001 消費端 226 項；文件一致性通過。沒有以單一 `quality.py` 指令重跑，寫入門檻後程式會再變更，送驗前須重跑
+- 人工決定：同意修正上述問題；未授權提交、推送與合併；未人工簽收
+- 驗收依據：P08-AC20 自動測試通過
+- 交接：變更未提交，位於分支 `fix/p08-windows-gpu-checks`，含 W0074 的文件變更。下一步由使用者決定是否提交，以及何時開始產生資料集
+
+## W0076 P08 修正 W0075 的審查發現並正式執行品質關卡
+
+- 時間與工作者：2026-12-24T09:59+08:00，Claude Code（P08 修正）
+- 開工確認：P08 已授權（W0039）；使用者看過 W0075 的規範與需求審查結果後，於 2026-12-24 回覆「全部修復」
+- 任務與狀態：P08-T14、P08-AC20 補強並以新證據更新；P08 維持已阻塞
+- 規格確認：V1 沿用；需求正文、判定規則不變，P08-AC20 補上模組與套件版本的情境
+- 影響階段：P08、P09
+- 異動規則：無
+- 規則待辦：無
+- 管理項目：CR-008
+- 變更與原因：W0075 把分開執行的檢查標為品質關卡通過，不符手冊 §4，改以 `quality.py` 正式執行並附結果。沒有顯示卡的假硬體資訊移到 `tests/experiments/conftest.py` 共用；補上測試，確認每個量測模組與套件版本改變時快取版本都會改變；`.gitattributes` 加入 `docs/ai/quality.json`，使關卡設定的雜湊不因 Windows 換行而不同；README 說明既有 Windows 複本的處理方式。產品程式與評估器未變更
+- 工作區：fix/p08-windows-gpu-checks;head=6b2fe60;working_tree=modified;python=3.11.9;torch=2.7.1+cu128;gpu=RTX5060Ti
+- 關卡結果：{"baseline":"fix/p08-windows-gpu-checks;head=6b2fe60;working_tree=modified;python=3.11.9;torch=2.7.1+cu128;gpu=RTX5060Ti","config":"5cc30d55621e731259acb4350f23d6cc26123e6db6f3f3d4550de645df0fb434","contracts":["CT-001"],"checks":[{"name":"Ruff lint","cwd":".","argv":["ruff","check","."],"exitCode":0},{"name":"Ruff format","cwd":".","argv":["ruff","format","--check","."],"exitCode":0},{"name":"Biome","cwd":".","argv":["npx","--yes","@biomejs/biome@2.3.10","check","static/js","tests/js"],"exitCode":0},{"name":"pytest","cwd":".","argv":["python","-m","pytest"],"exitCode":0},{"name":"CT-001 消費端","cwd":".","argv":["node","--test","tests/js/*.test.js"],"exitCode":0},{"name":"CT-001 提供端","cwd":".","argv":["python","-m","pytest","tests/contracts"],"exitCode":0}],"time":"2026-12-24T01:59:01.055838+00:00"}
+- 驗證：`quality.py --project` 六項檢查通過：Python 533 項（278.87 秒）、Node 226 項、提供端契約 26 項、Ruff、Ruff format、Biome；關卡執行期間與之後只改文件。把快取版本改成略過模組內容、略過套件版本、永不沿用、不看版本、不看影片內容，五種情況都有對應測試失敗，確認後已還原。以 `core.autocrlf=true` 重新 clone 後，前端與 `quality.json` 為 LF，Biome 通過
+- 已知限制：W0061 以前的關卡結果記錄的是 CRLF 雜湊，與現在的 LF 雜湊不同；已完成階段的歷史結果不會重驗，不受影響
+- 人工決定：同意全部修正；未授權提交、推送與合併；未人工簽收
+- 驗收依據：P08-AC20 自動測試通過
+- 交接：變更未提交，位於分支 `fix/p08-windows-gpu-checks`，含 W0074、W0075 的變更。門檻寫入 `config.py` 後程式會再變更，送驗前須重跑關卡
+
+## W0077 P08 提交並合併測試與換行修正
+
+- 時間與工作者：2026-12-24T10:00+08:00，Claude Code（P08 修正）
+- 開工確認：不涉及實作；使用者於 2026-12-24 回覆「提交並合併」，同意提交、推送、合併回 `main` 並刪除分支
+- 任務與狀態：P08 維持已阻塞，任務與驗收沒有變更
+- 規格確認：V1 沿用；需求正文、判定規則與驗收條件不變
+- 影響階段：P08
+- 異動規則：無
+- 規則待辦：無
+- 管理項目：CR-008
+- 變更與原因：把 W0074～W0076 的變更以 `fix/p08-windows-gpu-checks` 提交、推送並合併回 `main`；另補記 W0073 的分支 `docs/p08-slow-motion-videos` 已於 2026-12-24 依使用者授權合併並刪除（6b2fe60）
+- 工作區：fix/p08-windows-gpu-checks;head=6b2fe60;working_tree=modified
+- 驗證：文件一致性檢查通過；W0076 之後只改文件，品質關卡沿用 W0076
+- 人工決定：授權提交、推送、合併與刪除分支；未人工簽收
+- 驗收依據：無新增
+- 交接：合併後由使用者決定何時在這台電腦產生資料集並跑調參組

@@ -1,0 +1,3 @@
+static/js/** text eol=lf
+tests/js/** text eol=lf
+docs/ai/quality.json text eol=lf
