@@ -16,12 +16,9 @@ const VALUE_DIGITS = 4;
 const UNAVAILABLE = "無法計算";
 
 const STATUSES = new Map([
-	[Status.SUSPECTED, { icon: "⚠", text: "偵測到疑似異常" }],
-	[Status.NONE_DETECTED, { icon: "✓", text: "未發現明顯異常" }],
-	[
-		Status.INSUFFICIENT_EVIDENCE,
-		{ icon: "?", text: "畫面變化不足，無法可靠判斷" },
-	],
+	[Status.SUSPECTED, "偵測到疑似異常"],
+	[Status.NONE_DETECTED, "未發現明顯異常"],
+	[Status.INSUFFICIENT_EVIDENCE, "畫面變化不足，無法可靠判斷"],
 ]);
 
 export const STAGE_TEXT = Object.freeze({
@@ -58,7 +55,7 @@ export const KIND_TEXT = Object.freeze({
 export const FRAME_CHECK_TEXT = Object.freeze({
 	[FrameCheck.PENDING]: "定位中",
 	[FrameCheck.EXACT]: "✓ 畫面與影格編號相符",
-	[FrameCheck.INEXACT]: "⚠ 瀏覽器無法確認畫面就是這一幀，可能是相鄰影格。",
+	[FrameCheck.INEXACT]: "⚠ 瀏覽器無法確認是否為此幀",
 });
 
 const FEATURE_TEXT = new Map([
@@ -84,8 +81,9 @@ export function describeStatus(status) {
 	return STATUSES.get(status);
 }
 
-export function describeFeature(feature) {
-	return FEATURE_TEXT.get(feature) ?? feature;
+export function describeFeature(feature, method) {
+	const text = FEATURE_TEXT.get(feature) ?? feature;
+	return method ? `${text}（${METHOD_NAMES[method]}）` : text;
 }
 
 export function describeOperator(operator = Operator.GREATER) {
@@ -131,16 +129,36 @@ export function describeJoint(frame, startS) {
 	return `第 ${frame - 1}、${frame} 幀之間（${formatSeconds(startS)}）`;
 }
 
-export function describePosition({
-	kind,
+function describeLength({
 	start_frame: start,
 	end_frame_exclusive: end,
 	start_s: startS,
 	end_s: endS,
 }) {
+	return `共 ${end - start} 幀、${formatSeconds(endS - startS)}`;
+}
+
+export function describePosition(event) {
+	const {
+		kind,
+		start_frame: start,
+		end_frame_exclusive: end,
+		start_s: startS,
+		end_s: endS,
+	} = event;
 	return kind === EventKind.DELETION
 		? describeJoint(start, startS)
-		: `第 ${start}～${end - 1} 幀（${formatSeconds(startS)}～${formatSeconds(endS)}，共 ${end - start} 幀、${formatSeconds(endS - startS)}）`;
+		: `第 ${start}～${end - 1} 幀（${formatSeconds(startS)}～${formatSeconds(endS)}，${describeLength(event)}）`;
+}
+
+export function describeEventSummary(event) {
+	const { kind, methods } = event;
+	if (kind !== EventKind.DELETION) {
+		return `${describeLength(event)}，兩種方法共用`;
+	}
+	return methods.length === Object.keys(Method).length
+		? "兩種方法都標出"
+		: `只有 ${methods.map((method) => METHOD_NAMES[method]).join("、")} 標出`;
 }
 
 export function progressRatio(completedPairs, totalPairs) {

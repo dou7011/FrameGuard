@@ -22,6 +22,7 @@ async function openControls() {
 		onError: (error) => {
 			throw error;
 		},
+		isKeyboardActive: () => true,
 	});
 	const loading = player.load("blob:video");
 	video.finishLoading();
@@ -79,6 +80,16 @@ test("方向鍵逐幀而空白鍵播放與暫停", async () => {
 	assert.equal(video.paused, false);
 	press(" ");
 	assert.equal(video.paused, true);
+});
+
+test("播放按鈕的名稱隨播放狀態改變", async () => {
+	const { page, video, player } = await openAnalyzed();
+	const toggle = page.getElementById("toggle-play");
+	assert.equal(toggle.getAttribute("aria-label"), "播放");
+
+	await player.togglePlay();
+	assert.equal(video.paused, false);
+	assert.equal(toggle.getAttribute("aria-label"), "暫停");
 });
 
 test("焦點在按鈕上時空白鍵留給按鈕", async () => {

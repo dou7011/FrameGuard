@@ -23,21 +23,3 @@ export function fillFacts(list, facts) {
 		]),
 	);
 }
-
-export function createTable(caption, headings, rows) {
-	return create(
-		"table",
-		{},
-		create("caption", {}, caption),
-		create(
-			"thead",
-			{},
-			create(
-				"tr",
-				{},
-				...headings.map((heading) => create("th", { scope: "col" }, heading)),
-			),
-		),
-		create("tbody", {}, ...rows),
-	);
-}

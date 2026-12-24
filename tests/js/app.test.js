@@ -1,8 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { REPLAY_MARGIN_S } from "../../static/js/timeline.js";
 import { findCase } from "./contract.js";
-import { ChartDouble, installPage, settle } from "./dom_double.js";
+import {
+	ChartDouble,
+	DocumentDouble,
+	installPage,
+	settle,
+} from "./dom_double.js";
 import { VideoDouble } from "./video_double.js";
 
 const JOB = findCase("保留任務成功").response.body;
@@ -183,7 +189,7 @@ for (const [name, files] of [
 
 		assert.match(byId("alert").textContent, /無法使用這個檔案/);
 		assert.equal(byId("summary").isShown, true);
-		assert.match(byId("summary-body").textContent, /未發現明顯異常/);
+		assert.match(byId("summary").textContent, /未發現明顯異常/);
 		assert.notEqual(video.src, "");
 	});
 }
@@ -193,8 +199,8 @@ test("分析成功時顯示結果且隱藏進度", async (context) => {
 
 	await showResult();
 
-	assert.match(byId("summary-body").textContent, /未發現明顯異常/);
-	assert.equal(byId("details").isShown, true);
+	assert.match(byId("summary").textContent, /未發現明顯異常/);
+	assert.equal(byId("result-actions").isShown, true);
 	assert.equal(byId("progress").isShown, false);
 	assert.equal(byId("alert").textContent, "");
 	assert.equal(ChartDouble.created.length, 3);
@@ -233,7 +239,7 @@ for (const [name, finish, message] of [
 		assert.match(text, /分析未完成/);
 		assert.match(text, message);
 		assert.doesNotMatch(text, /已取消分析|無法確認/);
-		assert.equal(byId("details").isShown, false);
+		assert.equal(byId("result-actions").isShown, false);
 		assert.equal(byId("summary-body").textContent, "");
 		assert.equal(byId("start").isShown, true);
 	});
@@ -310,7 +316,7 @@ test("分析中顯示已完成影格組與進度條", async (context) => {
 	assert.match(byId("video-info").textContent, /17 幀/);
 });
 
-test("按跳轉後影片停在事件的影格並顯示對照", async (context) => {
+test("選取事件後影片停在該影格並顯示判斷依據", async (context) => {
 	const { byId, video, showResult } = await openPage(context);
 	await showResult((data) => {
 		data.methods.farneback.deletion_events = [DELETION];
@@ -320,12 +326,89 @@ test("按跳轉後影片停在事件的影格並顯示對照", async (context) =
 
 	assert.ok(video.currentTime >= 5 / 30 && video.currentTime < 6 / 30);
 	assert.match(byId("position").textContent, /第 5 幀/);
-	assert.match(byId("comparison-event").textContent, /疑似刪幀/);
+	assert.match(byId("evidence-title").textContent, /第 4、5 幀之間/);
 	const [playhead] = byId("charts-body")
 		.findAll("div")
 		.filter(({ className }) => className === "playhead");
 	assert.equal(playhead.style.left, `${(5 / 30) * 10}px`);
 	await settle();
+});
+
+test("結果出現時自動選取第一個事件", async (context) => {
+	const { byId, video, showResult } = await openPage(context);
+
+	await showResult((data) => {
+		data.methods.raft_small.deletion_events = [DELETION];
+	});
+
+	assert.ok(video.currentTime >= 5 / 30 && video.currentTime < 6 / 30);
+	assert.equal(byId("evidence").isShown, true);
+	assert.equal(byId("replay").disabled, false);
+	const [event] = byId("events-body").findAll("button");
+	assert.equal(event.getAttribute("aria-current"), "true");
+});
+
+test("沒有事件時不顯示判斷依據且不能重播或對照", async (context) => {
+	const { byId, showResult } = await openPage(context);
+
+	await showResult();
+
+	assert.equal(byId("evidence").isShown, false);
+	assert.equal(byId("replay").disabled, true);
+	assert.equal(byId("compare").disabled, true);
+});
+
+test("改選影片後收起並排對照與資訊視窗", async (context) => {
+	const { byId, open, showResult } = await openPage(context);
+	await showResult((data) => {
+		data.methods.farneback.deletion_events = [DELETION];
+	});
+	byId("compare").click();
+	byId("open-details").click();
+	assert.equal(byId("comparison").isShown, true);
+	assert.equal(byId("details").open, true);
+
+	await open(makeFile("b.mp4"));
+
+	assert.equal(byId("comparison").isShown, false);
+	assert.equal(byId("details").open, false);
+	assert.equal(byId("shots").textContent, "");
+	assert.equal(byId("compare").disabled, true);
+});
+
+test("資訊視窗開著時按鍵不控制後面的影片", async (context) => {
+	const { page, byId, video, showResult } = await openPage(context);
+	await showResult((data) => {
+		data.methods.farneback.deletion_events = [DELETION];
+	});
+	video.finishSeek();
+	const press = (key) => {
+		const event = new Event("keydown", { cancelable: true });
+		Object.assign(event, { key });
+		Object.defineProperty(event, "target", { value: page.body });
+		page.dispatchEvent(event);
+	};
+
+	byId("open-details").click();
+	press("ArrowRight");
+	press(" ");
+
+	assert.match(byId("position").textContent, /第 5 幀/);
+	assert.equal(video.paused, true);
+
+	byId("close-details").click();
+	press("ArrowRight");
+
+	assert.match(byId("position").textContent, /第 6 幀/);
+});
+
+test("重播按鈕的秒數取自重播範圍的設定", async (context) => {
+	const template = new DocumentDouble({ createVideo: () => new VideoDouble() });
+	assert.doesNotMatch(template.getElementById("replay").textContent, /\d/);
+
+	const { byId } = await openPage(context);
+
+	assert.equal(byId("replay").textContent, `重播前後 ${REPLAY_MARGIN_S} 秒`);
 });
 
 test("點擊曲線後影片停在最近的影格", async (context) => {
@@ -387,7 +470,7 @@ test("顯示結果時發生例外仍可重新操作", async (context) => {
 
 for (const [name, play] of [
 	["播放", ({ byId }) => byId("toggle-play").click()],
-	["重播", ({ byId }) => byId("events-body").findAll("button")[1].click()],
+	["重播", ({ byId }) => byId("replay").click()],
 ]) {
 	test(`${name}失敗時提示並記錄原始錯誤`, async (context) => {
 		const logged = context.mock.method(console, "error", () => {});

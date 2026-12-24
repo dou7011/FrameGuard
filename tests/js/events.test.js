@@ -7,14 +7,14 @@ import {
 	planComparison,
 } from "../../static/js/events.js";
 
-function deletion(frame, reason = "超過門檻") {
+function deletion(frame, evidence = []) {
 	return {
 		kind: "deletion",
 		frame,
 		start_s: frame / 30,
 		end_s: frame / 30,
-		evidence: [],
-		reason,
+		evidence,
+		reason: "超過門檻",
 	};
 }
 
@@ -49,6 +49,28 @@ test("兩方法在同一接點的刪幀合併為一列並列出兩種方法", ()
 	assert.equal(events.length, 1);
 	assert.deepEqual(events[0].methods, ["farneback", "raft_small"]);
 	assert.equal(events[0].start_frame, 150);
+});
+
+test("合併的刪幀分別保留兩種方法的位移且共用特徵只列一次", () => {
+	const measure = (motion) => [
+		{ feature: "diff", value: 9 },
+		{ feature: "ssim_loss", value: 0.2 },
+		{ feature: "motion", value: motion },
+	];
+
+	const [event] = listEvents(
+		makeResult({
+			farneback: [deletion(150, measure(6))],
+			raftSmall: [deletion(150, measure(7))],
+		}),
+	);
+
+	assert.deepEqual(event.evidence, [
+		{ feature: "motion", value: 6, method: "farneback" },
+		{ feature: "motion", value: 7, method: "raft_small" },
+		{ feature: "diff", value: 9 },
+		{ feature: "ssim_loss", value: 0.2 },
+	]);
 });
 
 test("不同接點的刪幀分開列出並註明各自方法", () => {
@@ -87,21 +109,28 @@ test("沒有邊界候選欄位時視為沒有候選", () => {
 	assert.deepEqual(listBoundaries({ deletion_events: [] }), []);
 });
 
-test("刪幀對照接點前一幀與接點幀", () => {
+test("刪幀對照異常前後的影格", () => {
 	const [event] = listEvents(makeResult({ farneback: [deletion(150)] }));
 
 	assert.deepEqual(
-		planComparison(event, 300).map(({ frame }) => frame),
-		[149, 150],
+		planComparison(event, 300).map(({ label, frame }) => [label, frame]),
+		[
+			["異常前", 149],
+			["異常後", 150],
+		],
 	);
 });
 
-test("凍結對照開始前、區間內與恢復後的影格", () => {
+test("凍結對照凍結前、凍結中與恢復後的影格", () => {
 	const [event] = listEvents(makeResult({ freezes: [freeze(100, 115)] }));
 
 	assert.deepEqual(
-		planComparison(event, 300).map(({ frame }) => frame),
-		[99, 107, 115],
+		planComparison(event, 300).map(({ label, frame }) => [label, frame]),
+		[
+			["凍結前", 99],
+			["凍結中", 107],
+			["恢復後", 115],
+		],
 	);
 });
 
@@ -115,4 +144,29 @@ test("凍結涵蓋整部影片時說明缺少前後影格的原因", () => {
 	assert.equal(inside.frame, 149);
 	assert.equal(after.frame, null);
 	assert.match(after.missingReason, /結尾/);
+});
+
+for (const [kind, before, after] of [
+	["freeze", "凍結前", "恢復後"],
+	["undetermined", "區間前", "區間後"],
+]) {
+	test(`${kind} 缺少前後影格時原因沿用按鈕的名稱`, () => {
+		const plans = planComparison({ ...freeze(0, 300), kind }, 300);
+
+		assert.deepEqual(
+			[plans[0], plans[2]].map(({ label }) => label),
+			[before, after],
+		);
+		assert.match(plans[0].missingReason, new RegExp(`沒有${before}的畫面`));
+		assert.match(plans[2].missingReason, new RegExp(`沒有${after}的畫面`));
+	});
+}
+
+test("刪幀在影片開頭時原因沿用按鈕的名稱", () => {
+	const [event] = listEvents(makeResult({ farneback: [deletion(0)] }));
+
+	const [before] = planComparison(event, 300);
+
+	assert.equal(before.label, "異常前");
+	assert.match(before.missingReason, /沒有異常前的畫面/);
 });

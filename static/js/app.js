@@ -1,9 +1,10 @@
 import * as api from "./api.js";
 import { SignalCharts } from "./charts.js";
+import { ComparisonView } from "./comparison.js";
 import { EventKind } from "./contract.js";
 import { PlayerControls } from "./controls.js";
 import { byId, create, fillFacts } from "./dom.js";
-import { listEvents, listUndetermined } from "./events.js";
+import { listEvents, listUndetermined, planComparison } from "./events.js";
 import {
 	describeDevice,
 	describeFileProblem,
@@ -14,15 +15,14 @@ import { FramePlayer, LoadOutcome } from "./player.js";
 import { ProgressView } from "./progress.js";
 import {
 	clearResults,
-	EventTable,
-	renderComparison,
-	renderFreezes,
-	renderMethods,
+	EventList,
+	renderDetails,
+	renderEvidence,
 	renderSummary,
 } from "./results.js";
 import { AnalysisSession, SessionOutcome } from "./session.js";
 import { FrameCapturer } from "./snapshots.js";
-import { Timeline } from "./timeline.js";
+import { REPLAY_MARGIN_S, Timeline } from "./timeline.js";
 
 const View = Object.freeze({
 	PICK: "pick",
@@ -39,8 +39,9 @@ const VISIBLE_IN = Object.freeze({
 	progress: [View.ANALYZING],
 	summary: [View.RESULT],
 	events: [View.RESULT],
-	comparison: [View.RESULT],
-	details: [View.RESULT],
+	"charts-body": [View.RESULT],
+	"event-tools": [View.RESULT],
+	"result-actions": [View.RESULT],
 });
 const INITIAL_FOCUS = Object.freeze({
 	[View.PICK]: "file-input",
@@ -58,12 +59,18 @@ const maxUploadBytes = Number(document.body.dataset.maxUploadBytes);
 const alertBox = byId("alert");
 const fileInput = byId("file-input");
 const startButton = byId("start");
+const replayButton = byId("replay");
+const details = byId("details");
 const video = byId("video");
 const player = new FramePlayer(video);
 const controls = new PlayerControls({
 	player,
 	video,
 	onError: reportPlaybackError,
+	isKeyboardActive: () => !details.open,
+});
+const comparison = new ComparisonView({
+	onShowFrame: (frame) => player.goToFrame(frame),
 });
 const progressView = new ProgressView();
 
@@ -74,6 +81,7 @@ let report = null;
 
 function showView(next) {
 	view = next;
+	details.close();
 	for (const [id, views] of Object.entries(VISIBLE_IN)) {
 		byId(id).hidden = !views.includes(next);
 	}
@@ -83,6 +91,7 @@ function showView(next) {
 }
 
 function showAlert(title, message, icon = "✕") {
+	details.close();
 	alertBox.replaceChildren(
 		create("strong", {}, `${icon} ${title}`),
 		create("p", {}, message),
@@ -103,6 +112,8 @@ function closeReport() {
 	report?.charts.destroy();
 	report?.capturer.close();
 	report = null;
+	replayButton.disabled = true;
+	comparison.clear();
 	clearResults();
 }
 
@@ -187,37 +198,28 @@ function openFiles(files) {
 
 function selectEvent(event) {
 	player.goToFrame(event.start_frame);
-	showEvent(event);
-}
-
-function replayEvent(event) {
-	player.replay(event).catch(reportPlaybackError);
-	showEvent(event);
-}
-
-function showEvent(event) {
-	report.table.mark(event);
 	if (report.selected === event) {
 		return;
 	}
+	const { list, timeline, capturer } = report;
 	report.selected = event;
-	renderComparison({
-		event,
-		timeline: report.timeline,
-		capturer: report.capturer,
-	}).catch(recover);
+	replayButton.disabled = false;
+	list.mark(event);
+	const shotPlans = planComparison(event, timeline.lastFrame + 1);
+	renderEvidence(event, shotPlans);
+	comparison.show({ shotPlans, timeline, capturer }).catch(recover);
+	comparison.markFrame(event.start_frame);
 }
 
 function showReport(data) {
 	const { video: info } = data;
 	const timeline = new Timeline(info.pts_s, info.duration_s);
-	const handlers = { onSelect: selectEvent, onReplay: replayEvent };
 	const events = listEvents(data);
+	const undetermined = listUndetermined(data);
 	clearResults();
-	renderSummary(data, source.file);
-	renderMethods(data);
-	renderFreezes(data, handlers);
-	const table = new EventTable(events, handlers);
+	renderSummary(data);
+	renderDetails(data, source.file);
+	const list = new EventList({ events, undetermined, onSelect: selectEvent });
 	showView(View.RESULT);
 	const charts = new SignalCharts({
 		container: byId("charts-body"),
@@ -226,13 +228,16 @@ function showReport(data) {
 		marks: {
 			deletions: events.filter(({ kind }) => kind === EventKind.DELETION),
 			freezes: data.shared.freeze_events,
-			undetermined: listUndetermined(data),
+			undetermined,
 		},
 		onSelectTime: (timeS) => player.goToFrame(timeline.nearestFrame(timeS)),
 	});
 	const capturer = new FrameCapturer(source.url, timeline);
-	report = { timeline, table, charts, capturer, selected: null };
+	report = { timeline, list, charts, capturer, selected: null };
 	controls.setTimeline(timeline);
+	if (events.length > 0) {
+		selectEvent(events[0]);
+	}
 }
 
 function describeFailure({ type, message, isCleanupConfirmed = true }) {
@@ -328,6 +333,11 @@ document.addEventListener("drop", (event) => {
 });
 startButton.addEventListener("click", () => startAnalysis().catch(recover));
 byId("cancel").addEventListener("click", () => session?.cancel());
+replayButton.addEventListener("click", () => {
+	player.replay(report.selected).catch(reportPlaybackError);
+});
+byId("open-details").addEventListener("click", () => details.showModal());
+byId("close-details").addEventListener("click", () => details.close());
 for (const id of ["choose-another", "restart"]) {
 	byId(id).addEventListener("click", () => {
 		clearAlert();
@@ -335,8 +345,11 @@ for (const id of ["choose-another", "restart"]) {
 	});
 }
 player.addEventListener("change", () => {
-	report?.charts.showPosition(player.state.timeS);
+	const { frame, timeS } = player.state;
+	report?.charts.showPosition(timeS);
+	comparison.markFrame(frame);
 });
 window.addEventListener("pagehide", reset);
 
+replayButton.textContent = `重播前後 ${REPLAY_MARGIN_S} 秒`;
 clearResults();

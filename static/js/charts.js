@@ -17,11 +17,15 @@ const COLOR_VARIABLES = Object.freeze({
 	grid: "--chart-grid",
 	freeze: "--chart-freeze",
 	hatch: "--chart-hatch",
+	deletion: "--chart-deletion",
 });
-const Y_AXIS_WIDTH = 64;
+const PRIMARY_BUTTON = 1;
+const DELETION_WIDTH = 8;
 const LABEL_HEIGHT = 15;
-const LABEL_GAP = 40;
+const LABEL_SLOT_WIDTH = 40;
+const TIME_DIGITS = 3;
 const HATCH_SPACING = 8;
+const AXIS_FONT_SIZE = 11;
 
 function readColors() {
 	const styles = getComputedStyle(document.documentElement);
@@ -63,7 +67,13 @@ function describeCharts({ shared, methods }, colors) {
 		});
 	return [
 		{
-			title: "平均絕對差（0～255 灰階，越高變化越大）",
+			name: "光流位移",
+			meaning: "越高移動越大",
+			lines: Object.values(Method).flatMap(describeMotion),
+		},
+		{
+			name: "平均絕對差",
+			meaning: "0～255 灰階，越高變化越大",
 			lines: pairLines({
 				labels: ["平均絕對差", "平均絕對差門檻"],
 				values: shared.diff,
@@ -72,7 +82,8 @@ function describeCharts({ shared, methods }, colors) {
 			}),
 		},
 		{
-			title: "SSIM（1 為完全相同，低於門檻表示結構突變）",
+			name: "SSIM",
+			meaning: "1 為完全相同，低於門檻表示結構突變",
 			lines: pairLines({
 				labels: ["SSIM", "SSIM 門檻"],
 				values: shared.ssim,
@@ -81,10 +92,6 @@ function describeCharts({ shared, methods }, colors) {
 				),
 				color: colors.shared,
 			}),
-		},
-		{
-			title: "光流位移（兩種方法，越高移動越大）",
-			lines: Object.values(Method).flatMap(describeMotion),
 		},
 	];
 }
@@ -108,17 +115,19 @@ function groupLabels(deletions, axis) {
 	const groups = [];
 	for (const { start_s, methods } of deletions) {
 		const x = axis.getPixelForValue(start_s);
+		const hasRoomOnRight = x + LABEL_SLOT_WIDTH <= axis.right;
+		const left = hasRoomOnRight ? x : x - LABEL_SLOT_WIDTH;
 		const latest = groups.at(-1);
-		if (latest && x - latest.x < LABEL_GAP) {
+		if (latest && left - latest.left < LABEL_SLOT_WIDTH) {
 			for (const method of methods) {
 				latest.methods.add(method);
 			}
 		} else {
-			groups.push({ x, methods: new Set(methods) });
+			groups.push({ left, methods: new Set(methods) });
 		}
 	}
-	return groups.map(({ x, methods }) => ({
-		x,
+	return groups.map(({ left, methods }) => ({
+		left,
 		text: Object.values(Method)
 			.filter((method) => methods.has(method))
 			.map((method) => METHOD_MARKS[method])
@@ -151,14 +160,8 @@ function createMarkers({ deletions, freezes, undetermined }, colors) {
 					chartArea.bottom - chartArea.top,
 				);
 			}
-			context.restore();
-		},
-		afterDatasetsDraw({ ctx: context, chartArea, scales }) {
-			context.save();
-			context.strokeStyle = colors.ink;
-			context.lineWidth = 1;
-			context.font = "12px system-ui, sans-serif";
-			context.textAlign = "left";
+			context.strokeStyle = colors.deletion;
+			context.lineWidth = DELETION_WIDTH;
 			for (const { start_s } of deletions) {
 				const x = scales.x.getPixelForValue(start_s);
 				context.beginPath();
@@ -166,57 +169,91 @@ function createMarkers({ deletions, freezes, undetermined }, colors) {
 				context.lineTo(x, chartArea.bottom);
 				context.stroke();
 			}
-			for (const { x, text } of groupLabels(deletions, scales.x)) {
+			context.restore();
+		},
+		afterDatasetsDraw({ ctx: context, chartArea, scales }) {
+			context.save();
+			context.font = "12px system-ui, sans-serif";
+			context.textAlign = "left";
+			for (const { left, text } of groupLabels(deletions, scales.x)) {
 				const { width } = context.measureText(text);
 				context.fillStyle = colors.surface;
-				context.fillRect(x + 2, chartArea.top + 1, width + 4, LABEL_HEIGHT);
+				context.fillRect(left + 4, chartArea.top + 1, width + 4, LABEL_HEIGHT);
 				context.fillStyle = colors.ink;
-				context.fillText(text, x + 4, chartArea.top + LABEL_HEIGHT - 3);
+				context.fillText(text, left + 6, chartArea.top + LABEL_HEIGHT - 3);
 			}
 			context.restore();
 		},
 	};
 }
 
+function createCaption({ meaning, lines }) {
+	const items = lines
+		.filter(({ isThreshold }) => !isThreshold)
+		.map(({ label, color }) => {
+			const swatch = create("i");
+			swatch.style.background = color;
+			return create("span", {}, swatch, label);
+		});
+	return create(
+		"figcaption",
+		{},
+		create("span", {}, meaning),
+		...items,
+		create("span", {}, create("i", { className: "threshold" }), "門檻"),
+	);
+}
+
 function createOptions({ timeline, colors, onSelectTime }) {
+	const selectTime = ({ x }, chart) =>
+		onSelectTime(chart.scales.x.getValueForPixel(x));
 	return {
 		animation: false,
 		parsing: false,
 		normalized: true,
 		maintainAspectRatio: false,
-		layout: { padding: { top: 4, right: 12 } },
 		interaction: { mode: "index", intersect: false },
 		elements: { point: { radius: 0, hoverRadius: 4 }, line: { tension: 0 } },
-		onClick: (event, _, chart) => {
-			onSelectTime(chart.scales.x.getValueForPixel(event.x));
+		onClick: (event, _, chart) => selectTime(event, chart),
+		onHover: (event, _, chart) => {
+			if (event.native?.buttons === PRIMARY_BUTTON) {
+				selectTime(event, chart);
+			}
 		},
 		scales: {
 			x: {
 				type: "linear",
 				min: 0,
-				max: timeline.durationS,
-				title: { display: true, text: "時間（秒）", color: colors.muted },
-				ticks: { color: colors.muted },
+				max: timeline.startOf(timeline.lastFrame),
+				border: { display: false },
 				grid: { display: false },
+				ticks: {
+					align: "inner",
+					callback: (timeS) => `${Number(timeS.toPrecision(TIME_DIGITS))} 秒`,
+					color: colors.muted,
+					font: { size: AXIS_FONT_SIZE },
+					maxRotation: 0,
+					maxTicksLimit: 7,
+					padding: 0,
+				},
 			},
 			y: {
 				afterFit: (axis) => {
-					axis.width = Y_AXIS_WIDTH;
+					axis.width = 0;
 				},
-				ticks: { color: colors.muted, maxTicksLimit: 5 },
+				border: { display: false },
+				ticks: {
+					color: colors.muted,
+					font: { size: AXIS_FONT_SIZE },
+					maxTicksLimit: 3,
+					mirror: true,
+					padding: 0,
+				},
 				grid: { color: colors.grid },
 			},
 		},
 		plugins: {
-			legend: {
-				align: "start",
-				labels: {
-					color: colors.ink,
-					usePointStyle: true,
-					pointStyle: "line",
-					padding: 18,
-				},
-			},
+			legend: { display: false },
 			tooltip: {
 				callbacks: {
 					title: ([item]) =>
@@ -237,19 +274,39 @@ export class SignalCharts {
 
 	constructor({ container, data, timeline, marks, onSelectTime }) {
 		const colors = readColors();
-		const views = describeCharts(data, colors).map(({ title, lines }) => {
+		const views = describeCharts(data, colors).map((view) => {
+			const { name, meaning, lines } = view;
+			const title = `${name}（${meaning}）`;
 			const canvas = create("canvas", { role: "img", "aria-label": title });
 			const playhead = create("div", { className: "playhead" });
 			const figure = create(
 				"figure",
 				{ className: "chart" },
-				create("figcaption", {}, title),
+				createCaption(view),
 				create("div", { className: "chart-frame" }, canvas, playhead),
 			);
 			const datasets = lines.map((line) => toDataset(line, timeline));
-			return { figure, canvas, playhead, datasets };
+			const tab = create(
+				"button",
+				{ type: "button", onclick: () => showView(figure) },
+				name,
+			);
+			return { figure, tab, canvas, playhead, datasets };
 		});
-		container.replaceChildren(...views.map(({ figure }) => figure));
+		const showView = (selected) => {
+			for (const { figure, tab } of views) {
+				figure.hidden = figure !== selected;
+				tab.setAttribute("aria-pressed", String(figure === selected));
+			}
+		};
+		container.replaceChildren(
+			create(
+				"div",
+				{ className: "chart-tabs", role: "group", "aria-label": "曲線種類" },
+				...views.map(({ tab }) => tab),
+			),
+			...views.map(({ figure }) => figure),
+		);
 		this.#charts = views.map(({ canvas, playhead, datasets }) => ({
 			playhead,
 			chart: new globalThis.Chart(canvas, {
@@ -265,6 +322,7 @@ export class SignalCharts {
 				],
 			}),
 		}));
+		showView(views[0].figure);
 	}
 
 	showPosition(timeS) {

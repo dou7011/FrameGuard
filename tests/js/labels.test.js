@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+	describeEventSummary,
 	describeFileProblem,
 	describeOperator,
 	describeStatus,
@@ -12,16 +13,30 @@ import {
 
 const LIMIT = 200 * 1024 * 1024;
 
-test("三種結果狀態各有不同文字與圖示", () => {
-	const statuses = ["suspected", "none_detected", "insufficient_evidence"].map(
-		describeStatus,
-	);
-
+test("三種結果狀態各有不同文字", () => {
 	assert.deepEqual(
-		statuses.map(({ text }) => text),
+		["suspected", "none_detected", "insufficient_evidence"].map(describeStatus),
 		["偵測到疑似異常", "未發現明顯異常", "畫面變化不足，無法可靠判斷"],
 	);
-	assert.equal(new Set(statuses.map(({ icon }) => icon)).size, 3);
+});
+
+test("事件摘要說明標出的方法或共用的凍結長度", () => {
+	const deletion = { kind: "deletion", methods: ["farneback", "raft_small"] };
+	const freeze = {
+		kind: "freeze",
+		methods: [],
+		start_frame: 3,
+		end_frame_exclusive: 8,
+		start_s: 0.1,
+		end_s: 0.267,
+	};
+
+	assert.equal(describeEventSummary(deletion), "兩種方法都標出");
+	assert.equal(
+		describeEventSummary({ ...deletion, methods: ["raft_small"] }),
+		"只有 RAFT Small 標出",
+	);
+	assert.equal(describeEventSummary(freeze), "共 5 幀、0.167 秒，兩種方法共用");
 });
 
 test("容量剛好等於上限時可接受", () => {

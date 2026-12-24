@@ -80,7 +80,7 @@ test("曲線顏色取自樣式表", () => {
 		findSeries(created, "RAFT Small 門檻").borderColor,
 		variables.get("--raft-small"),
 	);
-	assert.equal(scales.x.ticks.color, variables.get("--muted"));
+	assert.equal(scales.y.ticks.color, variables.get("--muted"));
 });
 
 test("點擊曲線回報對應時間", () => {
@@ -92,6 +92,45 @@ test("點擊曲線回報對應時間", () => {
 	created[0].config.options.onClick({ x: 2 }, [], created[0]);
 
 	assert.deepEqual(selected, [0.2]);
+});
+
+test("按住滑鼠拖曳曲線時持續回報時間而單純移過不會", () => {
+	const selected = [];
+	const { created } = openCharts({
+		onSelectTime: (timeS) => selected.push(timeS),
+	});
+	const { onHover } = created[0].config.options;
+
+	onHover({ x: 1, native: { buttons: 0 } }, [], created[0]);
+	onHover({ x: 2, native: { buttons: 1 } }, [], created[0]);
+
+	assert.deepEqual(selected, [0.2]);
+});
+
+test("一次只顯示一張曲線並可用按鈕切換", () => {
+	const { container } = openCharts();
+	const figures = container.findAll("figure");
+	const tabs = container.findAll("button");
+	const listShown = () => figures.map(({ hidden }) => !hidden);
+
+	assert.deepEqual(listShown(), [true, false, false]);
+
+	tabs[2].click();
+
+	assert.deepEqual(listShown(), [false, false, true]);
+	assert.deepEqual(
+		tabs.map((tab) => tab.getAttribute("aria-pressed")),
+		["false", "false", "true"],
+	);
+});
+
+test("曲線末端對齊播放位置的最後一幀", () => {
+	const { created } = openCharts();
+
+	assert.equal(
+		created[0].config.options.scales.x.max,
+		TIMELINE.startOf(TIMELINE.lastFrame),
+	);
 });
 
 test("播放位置同步到每張曲線", () => {
@@ -137,7 +176,7 @@ test("疑似刪幀在每張曲線畫直線並標出對應的方法", () => {
 	}
 });
 
-test("疑似凍結畫灰底且無法判定的區間畫斜線", () => {
+test("疑似凍結畫底色且無法判定的區間畫斜線", () => {
 	const variables = readStyleVariables();
 	const { created } = openCharts({
 		marks: {
@@ -186,4 +225,73 @@ test("頁面的圖例說明與曲線上的方法標記一致", () => {
 	for (const [method, mark] of Object.entries(METHOD_MARKS)) {
 		assert.ok(text.includes(`${mark}：${METHOD_NAMES[method]}`));
 	}
+});
+
+test("靠近曲線末端的方法標記改放在直線左側", () => {
+	const { created } = openCharts({
+		marks: {
+			...NO_MARKS,
+			deletions: [{ start_s: 97, methods: ["farneback", "raft_small"] }],
+		},
+	});
+	const [chart] = created;
+
+	const {
+		texts: [label],
+		lines: [line],
+	} = chart.draw();
+
+	assert.equal(label.text, "F、R");
+	const { width } = chart.ctx.measureText(label.text);
+	assert.ok(label.x + width < line.from.x);
+});
+
+test("末端相鄰的標記合併而不互相遮住", () => {
+	const { created } = openCharts({
+		marks: {
+			...NO_MARKS,
+			deletions: [
+				{ start_s: 95, methods: ["farneback"] },
+				{ start_s: 99.5, methods: ["raft_small"] },
+			],
+		},
+	});
+
+	assert.deepEqual(
+		created[0].draw().texts.map(({ text }) => text),
+		["F、R"],
+	);
+});
+
+test("曲線顯示以秒為單位的時間刻度", () => {
+	const { created } = openCharts();
+
+	for (const { config } of created) {
+		const { display, ticks } = config.options.scales.x;
+		assert.notEqual(display, false);
+		assert.equal(ticks.callback(12), "12 秒");
+		assert.equal(ticks.callback(119.967), "120 秒");
+		assert.equal(ticks.callback(0.25), "0.25 秒");
+	}
+});
+
+test("每張曲線直接寫出數值高低的意思", () => {
+	const { container } = openCharts();
+
+	assert.deepEqual(
+		container
+			.findAll("figcaption")
+			.map(({ textContent }) =>
+				[
+					"越高移動越大",
+					"0～255 灰階，越高變化越大",
+					"1 為完全相同，低於門檻表示結構突變",
+				].filter((meaning) => textContent.includes(meaning)),
+			),
+		[
+			["越高移動越大"],
+			["0～255 灰階，越高變化越大"],
+			["1 為完全相同，低於門檻表示結構突變"],
+		],
+	);
 });

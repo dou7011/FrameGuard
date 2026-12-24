@@ -1,15 +1,36 @@
 import { EventKind, Method } from "./contract.js";
 
-function toDeletionRow(event, methods) {
+const METHOD_FEATURE = "motion";
+const SHOT_LABELS = Object.freeze({
+	[EventKind.DELETION]: ["異常前", "異常後"],
+	[EventKind.FREEZE]: ["凍結前", "凍結中", "恢復後"],
+	[EventKind.UNDETERMINED]: ["區間前", "區間中", "區間後"],
+});
+
+function mergeEvidence(findings) {
+	const [{ event }] = findings;
+	return [
+		...findings.flatMap(({ method, event: { evidence } }) =>
+			evidence
+				.filter(({ feature }) => feature === METHOD_FEATURE)
+				.map((item) => ({ ...item, method })),
+		),
+		...event.evidence.filter(({ feature }) => feature !== METHOD_FEATURE),
+	];
+}
+
+function toDeletionRow(findings) {
+	const [{ event }] = findings;
 	const { kind, frame, start_s, end_s, reason } = event;
 	return {
 		kind,
-		methods,
+		methods: findings.map(({ method }) => method),
 		start_frame: frame,
 		end_frame_exclusive: frame,
 		start_s,
 		end_s,
 		reason,
+		evidence: mergeEvidence(findings),
 	};
 }
 
@@ -21,17 +42,13 @@ export function listEvents({ shared, methods }) {
 	const deletions = new Map();
 	for (const method of Object.values(Method)) {
 		for (const event of methods[method].deletion_events) {
-			const row = deletions.get(event.frame);
-			if (row) {
-				row.methods.push(method);
-			} else {
-				deletions.set(event.frame, toDeletionRow(event, [method]));
-			}
+			const findings = deletions.get(event.frame) ?? [];
+			deletions.set(event.frame, [...findings, { method, event }]);
 		}
 	}
 	return [
 		...shared.freeze_events.map(toIntervalRow),
-		...deletions.values(),
+		...[...deletions.values()].map(toDeletionRow),
 	].sort((first, second) => first.start_frame - second.start_frame);
 }
 
@@ -52,35 +69,36 @@ function planShot(label, frame, frameCount, missingReason) {
 
 export function planComparison(event, frameCount) {
 	const { kind, start_frame: start, end_frame_exclusive: end } = event;
+	const [before, inside, after] = SHOT_LABELS[kind];
 	if (kind === EventKind.DELETION) {
 		return [
 			planShot(
-				"接點前一幀",
+				before,
 				start - 1,
 				frameCount,
-				"接點在影片開頭，沒有前一幀。",
+				`接點在影片開頭，沒有${before}的畫面。`,
 			),
-			planShot("接點幀", start, frameCount, "接點不在影片範圍內。"),
+			planShot(inside, start, frameCount, "接點不在影片範圍內。"),
 		];
 	}
 	return [
 		planShot(
-			"開始前",
+			before,
 			start - 1,
 			frameCount,
-			"區間從影片開頭開始，沒有開始前的畫面。",
+			`區間從影片開頭開始，沒有${before}的畫面。`,
 		),
 		planShot(
-			"區間內",
+			inside,
 			Math.floor((start + end - 1) / 2),
 			frameCount,
 			"區間不在影片範圍內。",
 		),
 		planShot(
-			"恢復後",
+			after,
 			end,
 			frameCount,
-			"區間持續到影片結尾，沒有恢復後的畫面。",
+			`區間持續到影片結尾，沒有${after}的畫面。`,
 		),
 	];
 }

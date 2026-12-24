@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 
 const templateUrl = new URL("../../templates/index.html", import.meta.url);
 const styleUrl = new URL("../../static/css/style.css", import.meta.url);
-const VOID_TAGS = new Set(["input", "link", "meta"]);
+const VOID_TAGS = new Set(["br", "input", "link", "meta"]);
 const TOKENS = /<(\/?)([a-z][a-z0-9]*)([^>]*)>|([^<]+)/g;
 const ATTRIBUTES = /([\w-]+)(?:="([^"]*)")?/g;
 
@@ -104,6 +104,14 @@ export class ElementDouble extends EventTarget {
 
 	scrollIntoView() {}
 
+	showModal() {
+		this.open = true;
+	}
+
+	close() {
+		this.open = false;
+	}
+
 	click() {
 		if (!this.disabled) {
 			this.onclick?.();
@@ -131,8 +139,8 @@ function applyAttribute(element, name, value) {
 	element.setAttribute(name, value);
 	if (name === "id") {
 		element.id = value;
-	} else if (name === "hidden") {
-		element.hidden = true;
+	} else if (name === "hidden" || name === "disabled") {
+		element[name] = true;
 	} else if (name === "value") {
 		element.value = value;
 	}
@@ -265,6 +273,7 @@ export class ChartDouble {
 		this.chartArea = { top: 0, bottom: 100 };
 		this.scales = {
 			x: {
+				right: 1000,
 				getPixelForValue: (value) => value * 10,
 				getValueForPixel: (pixel) => pixel / 10,
 			},
