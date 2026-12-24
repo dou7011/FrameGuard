@@ -1496,3 +1496,138 @@
 - 人工決定：使用者要求補上處理說明；未授權提交、推送與合併；未人工簽收
 - 驗收依據：無新增
 - 交接：變更未提交。第一輪調參由另一個對話接續，第二輪仍待第一輪完成後確認開工
+
+## W0082 P08 完成第一輪調參並寫入門檻
+
+- 時間與工作者：2026-12-24T14:17+08:00，Claude Code（P08 評估執行）
+- 開工確認：沿用 W0078 的授權
+- 任務與狀態：P08-T02 完成；P08 維持進行中，目前任務改為 P08-T03
+- 規格確認：V1 沿用；需求正文、判定規則與驗收條件不變
+- 影響階段：P08
+- 異動規則：無
+- 規則待辦：無
+- 管理項目：CR-008、CR-009
+- 變更與原因：調參組 70 部全部分析成功。第一次調參有 3 個門檻選在上限（Farneback 主規則與單特徵 0.4、RAFT 單特徵 1.0），依操作清單把 `experiments/pipelines.py` 的刪幀搜尋上限由初始值的 20 倍擴大，先到 120 倍仍有 1 個警告，再到 500 倍後沒有警告。選定值寫入 `config.py`；`tests/experiments/test_pipelines.py` 的調參測試改為明確使用初始門檻，因為原本假設 `config.py` 等於初始值，寫入門檻後有 3 項失敗，另有數項只是碰巧通過
+- 選定門檻：主規則 SSIM 損失 0.06、Farneback 0.4、RAFT Small 0.05；凍結差異 0.0375、SSIM 0.999；單特徵 diff 1.5、ssim 0.04、farneback 2.4、raft_small 1.5、freeze_diff 0.0375、freeze_ssim 0.99975。理由：每個方法在調參組的 F1 最高，同分時取誤報較少、再取離初始值較近者；兩組主規則共用 SSIM 門檻，取兩組合計最佳。`freeze_residue_*` 三個參數不在搜尋範圍，凍結調參沒有漏判，維持初始值
+- 調參組結果（F1、TP／FP／FN）：raft_small_ssim 0.407、22／56／8；farneback_ssim 0.253、23／129／7；farneback 0.209、7／30／23；ssim 0.193、24／195／6；raft_small 0.185、12／88／18；diff 0.164、24／238／6；三種凍結皆 0.984、30／1／0
+- 工作區：feat/p08-evaluation-run;head=2c9f381;working_tree=modified
+- 驗證：寫入後重跑調參，選定門檻與每筆試驗都相同，且與 `config.py` 一致；Ruff lint 與 format 通過；pytest 分組平行執行，修正上述測試後各組通過（detectors 191、experiments 229、其餘 113）。沒有以 `quality.py` 執行完整關卡
+- 驗證失效：W0076 關卡結果因修改 `config.py`、`experiments/pipelines.py` 與測試而失效
+- 已知限制：主規則的誤報集中在燈光變化-夜店跳舞的閃燈（Farneback 129 次中 120 次、RAFT Small 56 次中 47 次），門檻受這一部影響很大；影片保留，不依成績剔除。調參組沒有快速移動影片。第一次調參的 `tuning.json` 等檔案另存於 `experiments/output/tune-initial-range`（不入庫）
+- 人工決定：授權範圍同 W0078；程式變更未授權提交、推送與合併；未人工簽收
+- 驗收依據：無新增
+- 交接：程式與文件變更未提交。第一輪測試組以 `--tuning` 核對門檻後已開始，可中斷並以同一條指令接續；執行期間不得修改 `config.py`、`detectors/` 與 `experiments/`
+
+## W0083 P08 使用者同意第二輪的規則
+
+- 時間與工作者：2026-12-24T14:18+08:00，Claude Code（測試影片準備）
+- 開工確認：不涉及實作；第二輪的工具修改尚未開工
+- 任務與狀態：P08 維持進行中，目前任務 P08-T03；任務與驗收勾選不變
+- 規格確認：V1 沿用；需求正文、判定規則與驗收條件不變
+- 影響階段：P04、P08
+- 異動規則：無
+- 規則待辦：無
+- 管理項目：CR-009
+- 變更與原因：CR-009「第二輪的規則」由使用者確認定案，內容不變。W0078～W0081 的文件變更已依使用者授權提交為 2c9f381，並推送至 `origin/feat/p08-evaluation-run`，未合併
+- 工作區：feat/p08-evaluation-run;head=2c9f381;working_tree=modified
+- 驗證：只改文件，`docs/ai/sync.py --write`、`--check` 通過；沒有執行程式測試，以免影響進行中的第一輪測試組
+- 已知限制：無新增
+- 人工決定：使用者於 2026-12-24 回覆「這些我同意」；提交與推送授權只用於 2c9f381，之後的變更未授權；未人工簽收
+- 驗收依據：無新增
+- 交接：W0082、W0083 的變更未提交。第一輪測試組由另一個對話執行中；第二輪待第一輪完成後由使用者確認開工
+
+## W0084 P08 記錄兩輪調參的參數值供簡報使用
+
+- 時間與工作者：2026-12-24T15:45+08:00，Claude Code（測試影片準備）
+- 開工確認：不涉及程式實作；使用者要求記錄第一輪與第二輪的參數值
+- 任務與狀態：P08 維持進行中，目前任務 P08-T03；P08-T16 增加填入第二輪參數，勾選不變
+- 規格確認：V1 沿用；判定規則與驗收條件不變
+- 影響階段：P04、P08
+- 異動規則：無
+- 規則待辦：無
+- 管理項目：CR-009
+- 變更與原因：新增 `docs/tuning-parameters.md`，並列調參前初始值、第一輪與第二輪的門檻、單特徵對照門檻、調參組成績與固定參數；第一輪已填，第二輪標「待填」
+- 工作區：feat/p08-evaluation-run;head=2c9f381;working_tree=modified
+- 驗證：第一輪門檻以 `tuning.json` 與 `config.py` 逐項核對一致，成績與 `tuning.json` 的試驗紀錄相同；`docs/ai/sync.py --write`、`--check` 通過；沒有執行程式測試，以免影響進行中的第一輪測試組
+- 已知限制：調參組成績不是測試成績；第一輪測試成績尚未產生
+- 人工決定：使用者要求記錄兩輪參數值並可用於簡報；未授權提交、推送與合併；未人工簽收
+- 驗收依據：無新增
+- 交接：W0082～W0084 的變更未提交。第一輪測試組執行中；第二輪待第一輪完成後由使用者確認開工
+
+## W0085 P08 完成第一輪測試並整理結果
+
+- 時間與工作者：2026-12-24T17:46+08:00，Claude Code（P08 評估執行）
+- 開工確認：沿用 W0078 的授權；第二輪尚未授權開工
+- 任務與狀態：P08-T03、P08-AC03 完成；P08 維持進行中，目前任務改為 P08-T15，待使用者確認開工
+- 規格確認：V1 沿用；需求正文、判定規則與驗收條件不變
+- 影響階段：P08
+- 異動規則：無
+- 規則待辦：無
+- 管理項目：CR-008、CR-009
+- 變更與原因：測試組 33 個來源、231 個版本以選定門檻執行完成，新增 `docs/evaluation-results.md` 記錄比較表、分長度與分場景結果、耗時、誤報漏判案例與限制，並更新 README、`docs/tuning-parameters.md` 與操作清單的連結。這次沒有修改程式
+- 測試組結果（F1、TP／FP／FN）：farneback_ssim 0.494、64／96／35；raft_small_ssim 0.443、62／119／37；ssim 0.369、74／228／25；diff 0.271、84／436／15；farneback 0.247、19／36／80；raft_small 0.152、39／376／60；freeze 與 freeze_diff 0.952、99／10／0；freeze_ssim 0.942、97／10／2。總分析 12161 秒、11.17 FPS，Farneback 每秒 91.5 對、RAFT Small 每秒 15.9 對
+- 工作區：feat/p08-evaluation-run;head=2c9f381;working_tree=modified;python=3.11.9;torch=2.7.1+cu128;gpu=RTX5060Ti
+- 關卡結果：{"baseline":"feat/p08-evaluation-run;head=2c9f381;working_tree=modified;python=3.11.9;torch=2.7.1+cu128;gpu=RTX5060Ti","config":"5cc30d55621e731259acb4350f23d6cc26123e6db6f3f3d4550de645df0fb434","contracts":["CT-001"],"checks":[{"name":"Ruff lint","cwd":".","argv":["ruff","check","."],"exitCode":0},{"name":"Ruff format","cwd":".","argv":["ruff","format","--check","."],"exitCode":0},{"name":"Biome","cwd":".","argv":["npx","--yes","@biomejs/biome@2.3.10","check","static/js","tests/js"],"exitCode":0},{"name":"pytest","cwd":".","argv":["python","-m","pytest"],"exitCode":0},{"name":"CT-001 消費端","cwd":".","argv":["node","--test","tests/js/*.test.js"],"exitCode":0},{"name":"CT-001 提供端","cwd":".","argv":["python","-m","pytest","tests/contracts"],"exitCode":0}],"time":"2026-12-24T09:45:55.813378+00:00"}
+- 驗證：`quality.py --project` 六項檢查通過：Python 533 項（309.98 秒）、Node 226 項、提供端契約 26 項、Ruff、Ruff format、Biome；關卡執行期間與之後只改文件。`metrics.json` 的 `failures` 為空、`is_tuning_verified` 為 `true`；`timing.json` 只有一組，裝置為 cuda，沒有改用 CPU。AI 開啟影片影格核對刪幀的誤報 16 處與漏判 6 處，並以標註及關鍵影格位置核對凍結的全部 10 次誤報
+- 已知限制：凍結的 10 次誤報都在真正的凍結區間內，因關鍵影格把一段凍結切成兩段；聚光燈下伸展與瑜伽動作的原始檔本身有跳動，兩組主規則各有 21 次誤報屬於這一類，影片保留、成績不調整；刪幀漏判多數卡在 SSIM 門檻，不依測試結果回頭修改。部分場景只有 1～3 個來源。案例由 AI 核對，使用者尚未檢視
+- 人工決定：待使用者檢視第一輪結果、決定凍結切段的處理與第二輪開工；未授權提交、推送與合併；未人工簽收
+- 驗收依據：P08-AC03 以實際影片測試通過
+- 交接：W0082～W0085 的程式與文件變更未提交。第二輪工具修改須另取得開工確認，修改後要重跑品質關卡
+
+## W0086 P08 完成指定分組並開始產生第二輪資料集
+
+- 時間與工作者：2026-12-24T18:01+08:00，Claude Code（第二輪準備）
+- 開工確認：使用者看過第一輪成績後回覆「先處理調參影片和測試影片，先不要做第二輪測試，可以開多個子代理」，據此進行 P08-T15 與資料集產生；第二輪測試不執行，未動用子代理
+- 任務與狀態：P08-T15、P08-AC21 完成；P08 維持進行中，目前任務 P08-T16
+- 規格確認：V1 沿用；判定規則與驗收條件不變
+- 影響階段：P04、P08
+- 異動規則：無
+- 規則待辦：無
+- 管理項目：CR-009
+- 變更與原因：`experiments/generate_test.py`、`dataset.py` 新增 `--tune-input`、`--test-input` 分別指定來源，同一部影片在兩組時停止；`--workers` 可同時處理多個來源，以縮短第一輪約 157 分鐘的產生時間。`tests/experiments/test_generate.py` 新增 14 項測試，先確認無法通過再實作。README 與操作清單同步更新
+- 工作區：feat/p08-evaluation-run;head=2c9f381;working_tree=modified;python=3.11.9;torch=2.7.1+cu128;gpu=RTX5060Ti
+- 關卡結果：{"baseline":"feat/p08-evaluation-run;head=2c9f381;working_tree=modified;python=3.11.9;torch=2.7.1+cu128;gpu=RTX5060Ti","config":"5cc30d55621e731259acb4350f23d6cc26123e6db6f3f3d4550de645df0fb434","contracts":["CT-001"],"checks":[{"name":"Ruff lint","cwd":".","argv":["ruff","check","."],"exitCode":0},{"name":"Ruff format","cwd":".","argv":["ruff","format","--check","."],"exitCode":0},{"name":"Biome","cwd":".","argv":["npx","--yes","@biomejs/biome@2.3.10","check","static/js","tests/js"],"exitCode":0},{"name":"pytest","cwd":".","argv":["python","-m","pytest"],"exitCode":0},{"name":"CT-001 消費端","cwd":".","argv":["node","--test","tests/js/*.test.js"],"exitCode":0},{"name":"CT-001 提供端","cwd":".","argv":["python","-m","pytest","tests/contracts"],"exitCode":0}],"time":"2026-12-24T10:00:35.671836+00:00"}
+- 驗證：`quality.py --project` 六項檢查通過：Python 547 項（294.05 秒）、Node 226 項、提供端契約 26 項、Ruff、Ruff format、Biome；關卡執行期間與之後只改文件。實際影片：自動分組與第一輪的 43 個來源完全相同；指定分組為調參 43、測試 40、拒絕 0
+- 驗證失效：W0085 關卡結果因修改產生器而失效，由本次結果取代
+- 已知限制：影片內容相同但重新轉檔過的檔案雜湊值不同，工具無法判斷為同一部；自我檢查由作者進行，沒有獨立審查
+- 人工決定：第二輪測試先不執行；第二輪調參未確認開工；未授權提交、推送與合併；未人工簽收
+- 驗收依據：P08-AC21 自動測試通過
+- 交接：W0082～W0086 的變更未提交。資料集以 6 個來源同時處理，輸出至 `datasets/generated_round2`，中斷時會移除未完成的輸出，須重跑
+
+## W0087 P08 修正一次凍結被切成兩筆
+
+- 時間與工作者：2026-12-24T19:58+08:00，Claude Code（凍結切段修正）
+- 開工確認：使用者看過原因、改法與試算後回覆「幫我執行第一步吧」，核准 CR-010 並要求記錄原因、解法與第二輪是否改善
+- 任務與狀態：P08-T17、P08-AC23 完成，新增 P08-AC24 待第二輪測試後執行；P08 維持進行中，目前任務 P08-T16
+- 規格確認：V1 沿用；R03 依 CR-010 修改，計分方式、門檻與 CT-001 不變
+- 影響階段：P04、P05、P07、P08
+- 異動規則：無
+- 規則待辦：無
+- 管理項目：CR-009、CR-010
+- 變更與原因：關鍵影格重新壓縮後與前一幀略有不同，使一段凍結被切成兩筆。`detectors/events.py` 改為兩段凍結中間只隔 1 組壓縮殘差時合併，並在判斷依據註明；`config.py` 新增 `freeze_max_gap_pairs`；`tests/detectors/test_events.py` 新增 9 項測試。發現經過、原因、解法與兩輪比較表記錄在 `docs/evaluation-results.md`，README、`docs/tuning-parameters.md` 與操作清單同步更新
+- 工作區：feat/p08-evaluation-run;head=2c9f381;working_tree=modified;python=3.11.9;torch=2.7.1+cu128;gpu=RTX5060Ti
+- 關卡結果：{"baseline":"feat/p08-evaluation-run;head=2c9f381;working_tree=modified;python=3.11.9;torch=2.7.1+cu128;gpu=RTX5060Ti","config":"5cc30d55621e731259acb4350f23d6cc26123e6db6f3f3d4550de645df0fb434","contracts":["CT-001"],"checks":[{"name":"Ruff lint","cwd":".","argv":["ruff","check","."],"exitCode":0},{"name":"Ruff format","cwd":".","argv":["ruff","format","--check","."],"exitCode":0},{"name":"Biome","cwd":".","argv":["npx","--yes","@biomejs/biome@2.3.10","check","static/js","tests/js"],"exitCode":0},{"name":"pytest","cwd":".","argv":["python","-m","pytest"],"exitCode":0},{"name":"CT-001 消費端","cwd":".","argv":["node","--test","tests/js/*.test.js"],"exitCode":0},{"name":"CT-001 提供端","cwd":".","argv":["python","-m","pytest","tests/contracts"],"exitCode":0}],"time":"2026-12-24T11:58:43.303217+00:00"}
+- 驗證：`quality.py --project` 六項檢查通過：Python 556 項（839.31 秒，與第二輪資料集產生同時執行，因此較久）、Node 226 項、提供端契約 26 項、Ruff、Ruff format、Biome；關卡執行期間與之後只改文件。測試先行：新測試有 4 項因凍結被切成兩段而失敗，修改後全部通過；其餘 5 項確認不該合併的情況，修改前後都通過。以第一輪 301 個版本已存的特徵重算，舊規則與正式報表的數字相同；新規則的凍結誤報由 11 次降為 0，沒有新增漏判，刪幀結果不變
+- 驗證失效：W0086 關卡結果因修改判定規則而失效，由本次結果取代；第一輪的 `tuning.json` 因規則版本改變，不能再用於核對測試組
+- 已知限制：修正依第一輪影片設計，重算結果不是正式成績，對新影片是否有效待 P08-AC24；第二輪測試集沒有用於試算。兩段真正分開的靜止，若中間只有 1 組極小變化，也會合併
+- 人工決定：核准 CR-010；使用者要求分組提交並推送，已列出 5 組內容，待確認；未授權合併；未人工簽收
+- 驗收依據：P08-AC23 以自動測試與第一輪特徵重算通過
+- 交接：W0082～W0087 的變更未提交。第二輪資料集仍在產生，完成後須核對；第二輪調參待使用者確認
+
+## W0088 P08 第二輪資料集產生完成並核對
+
+- 時間與工作者：2026-12-24T20:02+08:00，Claude Code（第二輪準備）
+- 開工確認：沿用 W0086，使用者要求先處理調參與測試影片，第二輪測試先不執行
+- 任務與狀態：P08-T16 的資料集部分完成，任務不勾選；P08 維持進行中
+- 規格確認：V1 沿用；需求與驗收條件不變
+- 影響階段：P04、P08
+- 異動規則：無
+- 規則待辦：無
+- 管理項目：CR-009
+- 變更與原因：以 6 個來源同時處理，產生 `datasets/generated_round2`，共 581 個影片檔、13.52 GB，約 2 小時完成。P08、P04、CR-009、SPEC 與操作清單更新進度；程式不變
+- 工作區：feat/p08-evaluation-run;head=2c9f381;working_tree=modified;python=3.11.9;torch=2.7.1+cu128;gpu=RTX5060Ti
+- 驗證：未產生 0 部、驗證失敗 0 部；兩組來源與 `datasets/original`、`datasets/original_test_ready` 的檔案清單一致，43 與 40 個來源沒有重疊，每個來源 7 個版本；581 個檔案的 SHA-256 與標註相同；沒有低可辨識版本。調參組 301 個版本的標註（組別除外）與檔案雜湊和第一輪相同，以目前的量測版本計算，301 個都有第一輪的量測結果可沿用；第二輪測試組的量測結果為 0 個。1 個版本需人工確認位置（車輛移動-台灣街頭刪除 5 幀），與第一輪為同一檔案，已於 W0079 逐幀比對確認。只改文件，品質關卡沿用 W0087，未重跑
+- 已知限制：40 部測試影片只核對檔案與標註，沒有執行偵測，也沒有逐部觀看產生後的版本
+- 人工決定：第二輪調參待確認開工；第二輪測試先不執行；未授權提交、推送與合併；未人工簽收
+- 驗收依據：無新增，P08-AC22 仍未測
+- 交接：W0082～W0088 的變更未提交。第二輪調參前，把第一輪 `experiments/output/tune/measurements` 與 `experiments/output/test/measurements` 複製到第二輪調參的輸出資料夾，可省去重新分析；第一輪的報表與資料集不得改寫
