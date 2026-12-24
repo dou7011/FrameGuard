@@ -20,12 +20,12 @@ class DetectionConfig(_PositiveSettings):
     neighbor_radius: int = 15
     min_valid_neighbors: int = 15
     mad_multiplier: float = 5.0
-    diff_min_delta: float = 0.3
-    ssim_loss_min_delta: float = 0.005
-    farneback_min_delta: float = 0.02
+    diff_min_delta: float = 1.5
+    ssim_loss_min_delta: float = 0.06
+    farneback_min_delta: float = 0.4
     raft_small_min_delta: float = 0.05
     merge_distance_frames: int = 2
-    freeze_max_diff: float = 0.15
+    freeze_max_diff: float = 0.0375
     freeze_min_ssim: float = 0.999
     freeze_min_low_change_pairs: int = 4
     freeze_residue_max_diff: float = 0.7
@@ -38,12 +38,12 @@ class DetectionConfig(_PositiveSettings):
 
 @dataclass(frozen=True)
 class BaselineConfig(_PositiveSettings):
-    diff_min_delta: float = 0.3
-    ssim_loss_min_delta: float = 0.005
-    farneback_min_delta: float = 0.02
-    raft_small_min_delta: float = 0.05
-    freeze_max_diff: float = 0.15
-    freeze_min_ssim: float = 0.999
+    diff_min_delta: float = 1.5
+    ssim_loss_min_delta: float = 0.04
+    farneback_min_delta: float = 2.4
+    raft_small_min_delta: float = 1.5
+    freeze_max_diff: float = 0.0375
+    freeze_min_ssim: float = 0.99975
 
 
 @dataclass(frozen=True)

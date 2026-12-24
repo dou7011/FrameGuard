@@ -23,6 +23,7 @@ from experiments.pipelines import (
 from experiments.scoring import Span
 from tests.experiments.scenes import DIFF, FARNEBACK, RAFT_SMALL, SSIM_LOSS, Scene
 
+INITIAL_SETTINGS = reset_thresholds(FIXED_SETTINGS)
 DELETION_PIPELINES = [
     pipeline for pipeline in Pipeline if pipeline.event_kind == EventKind.DELETION
 ]
@@ -243,25 +244,25 @@ def test_still_video_is_insufficient_evidence_without_predictions() -> None:
 
 
 def test_tuning_raises_a_threshold_that_causes_false_positives() -> None:
-    noise = 1.0 + FIXED_SETTINGS.detection.raft_small_min_delta * 1.2
+    noise = 1.0 + INITIAL_SETTINGS.detection.raft_small_min_delta * 1.2
     scene = Scene().spike(30, raft_small=noise).jump(SPIKE_FRAME)
 
-    tuned = tune([deletion_at(SPIKE_FRAME, scene)], FIXED_SETTINGS).settings
+    tuned = tune([deletion_at(SPIKE_FRAME, scene)], INITIAL_SETTINGS).settings
 
-    initial = FIXED_SETTINGS.baseline_min_deltas
+    initial = INITIAL_SETTINGS.baseline_min_deltas
     assert tuned.baseline_min_deltas[Pipeline.RAFT_SMALL] > initial[Pipeline.RAFT_SMALL]
     assert tuned.baseline_min_deltas[Pipeline.FARNEBACK] == initial[Pipeline.FARNEBACK]
     assert detect(scene.measured(), tuned).spans[Condition.MAIN][Pipeline.RAFT_SMALL] == ((60, 60),)
 
 
 def test_tuning_lowers_main_rule_threshold_to_recover_a_miss() -> None:
-    weak = 1.0 + FIXED_SETTINGS.detection.farneback_min_delta * 0.8
+    weak = 1.0 + INITIAL_SETTINGS.detection.farneback_min_delta * 0.8
     scene = Scene().spike(SPIKE_FRAME, farneback=weak, raft_small=6.0, ssim_loss=0.3)
 
-    tuned = tune([deletion_at(SPIKE_FRAME, scene)], FIXED_SETTINGS).settings
+    tuned = tune([deletion_at(SPIKE_FRAME, scene)], INITIAL_SETTINGS).settings
 
-    assert tuned.detection.farneback_min_delta < FIXED_SETTINGS.detection.farneback_min_delta
-    assert tuned.detection.raft_small_min_delta == FIXED_SETTINGS.detection.raft_small_min_delta
+    assert tuned.detection.farneback_min_delta < INITIAL_SETTINGS.detection.farneback_min_delta
+    assert tuned.detection.raft_small_min_delta == INITIAL_SETTINGS.detection.raft_small_min_delta
     assert detect(scene.measured(), tuned).spans[Condition.MAIN][Pipeline.FARNEBACK_SSIM] == (
         (60, 60),
     )
@@ -270,20 +271,20 @@ def test_tuning_lowers_main_rule_threshold_to_recover_a_miss() -> None:
 def test_tuning_adjusts_freeze_thresholds() -> None:
     scene = Scene().freeze(50, 80)
     for frame in range(51, 80):
-        scene.spike(frame, diff=DEFAULT_CONFIG.freeze_max_diff * 1.2)
+        scene.spike(frame, diff=INITIAL_SETTINGS.detection.freeze_max_diff * 1.2)
     video = LabeledVideo(scene.measured(), {EventKind.FREEZE: [(50, 80)]})
 
-    tuned = tune([video], FIXED_SETTINGS).settings
+    tuned = tune([video], INITIAL_SETTINGS).settings
 
-    assert tuned.detection.freeze_max_diff > DEFAULT_CONFIG.freeze_max_diff
+    assert tuned.detection.freeze_max_diff > INITIAL_SETTINGS.detection.freeze_max_diff
     assert detect(video.measured, tuned).spans[Condition.MAIN][Pipeline.FREEZE] == ((50, 80),)
 
 
 @pytest.mark.parametrize(
     ("changing", "tuned_pipeline"),
     [
-        ({DIFF: DEFAULT_CONFIG.freeze_max_diff * 1.2}, Pipeline.FREEZE_DIFF),
-        ({SSIM_LOSS: (1 - DEFAULT_CONFIG.freeze_min_ssim) * 1.2}, Pipeline.FREEZE_SSIM),
+        ({DIFF: INITIAL_SETTINGS.detection.freeze_max_diff * 1.2}, Pipeline.FREEZE_DIFF),
+        ({SSIM_LOSS: (1 - INITIAL_SETTINGS.detection.freeze_min_ssim) * 1.2}, Pipeline.FREEZE_SSIM),
     ],
 )
 def test_tuning_adjusts_each_freeze_baseline_separately(
@@ -291,9 +292,9 @@ def test_tuning_adjusts_each_freeze_baseline_separately(
 ) -> None:
     video = LabeledVideo(freeze_with_change(**changing).measured(), {EventKind.FREEZE: [(50, 80)]})
 
-    tuned = tune([video], FIXED_SETTINGS).settings
+    tuned = tune([video], INITIAL_SETTINGS).settings
 
-    initial = FIXED_SETTINGS.freeze_baseline_limits
+    initial = INITIAL_SETTINGS.freeze_baseline_limits
     changed = {
         name for name, limit in tuned.freeze_baseline_limits.items() if limit != initial[name]
     }
@@ -319,17 +320,17 @@ def test_tuning_keeps_initial_values_when_candidates_tie(tied_videos: list[Label
 
 
 def test_tuning_again_after_adopting_the_result_selects_the_same_thresholds() -> None:
-    noise = 1.0 + FIXED_SETTINGS.detection.raft_small_min_delta * 1.2
-    scene = freeze_with_change(diff=DEFAULT_CONFIG.freeze_max_diff * 1.2)
+    noise = 1.0 + INITIAL_SETTINGS.detection.raft_small_min_delta * 1.2
+    scene = freeze_with_change(diff=INITIAL_SETTINGS.detection.freeze_max_diff * 1.2)
     videos = [
         deletion_at(SPIKE_FRAME, Scene().spike(30, raft_small=noise).jump(SPIKE_FRAME)),
         LabeledVideo(scene.measured(), {EventKind.FREEZE: [(50, 80)]}),
     ]
 
-    first = tune(videos, FIXED_SETTINGS)
+    first = tune(videos, INITIAL_SETTINGS)
     second = tune(videos, first.settings)
 
-    assert first.settings != reset_thresholds(FIXED_SETTINGS)
+    assert first.settings != INITIAL_SETTINGS
     assert second == first
 
 
@@ -413,7 +414,7 @@ def test_tuning_does_not_repeat_the_full_detection(
 def test_main_rule_trials_count_the_same_events_as_the_full_detection(
     tied_videos: list[LabeledVideo], pipeline: Pipeline
 ) -> None:
-    weak = 1.0 + FIXED_SETTINGS.detection.raft_small_min_delta * 1.2
+    weak = 1.0 + INITIAL_SETTINGS.detection.raft_small_min_delta * 1.2
     videos = [
         *tied_videos,
         deletion_at(
@@ -422,12 +423,12 @@ def test_main_rule_trials_count_the_same_events_as_the_full_detection(
         ),
     ]
     trials = [
-        trial for trial in tune(videos, FIXED_SETTINGS).trials if trial["pipeline"] == pipeline
+        trial for trial in tune(videos, INITIAL_SETTINGS).trials if trial["pipeline"] == pipeline
     ]
 
     for trial in trials:
         config = replace(DEFAULT_CONFIG, **trial["thresholds"])
-        settings = replace(FIXED_SETTINGS, detection=config)
+        settings = replace(INITIAL_SETTINGS, detection=config)
         found = [
             len(detect(video.measured, settings).spans[Condition.MAIN][pipeline])
             for video in videos

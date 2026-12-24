@@ -26,7 +26,28 @@ from detectors.events import (
 from experiments.measurement import MeasuredVideo
 from experiments.scoring import Span, Summary, match_events, summarize
 
-DELTA_SCALES = (0.0625, 0.125, 0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 5.0, 8.0, 12.0, 20.0)
+DELTA_SCALES = (
+    0.0625,
+    0.125,
+    0.25,
+    0.5,
+    0.75,
+    1.0,
+    1.5,
+    2.0,
+    3.0,
+    5.0,
+    8.0,
+    12.0,
+    20.0,
+    30.0,
+    50.0,
+    80.0,
+    120.0,
+    200.0,
+    320.0,
+    500.0,
+)
 FREEZE_SCALES = (0.0625, 0.125, 0.25, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0)
 THRESHOLD_DECIMALS = 6
 MIN_FREEZE_DURATION_S = 0.5
