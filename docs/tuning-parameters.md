@@ -3,7 +3,7 @@
 記錄第一輪與第二輪選定的偵測門檻，供簡報與報告引用。兩輪的值都保留，不互相覆寫。
 
 - 第一輪：10 部來源（70 個版本）調參，2026-12-24 完成（W0082）。數值來自 `experiments/output/tune/tuning.json`，並與當時的 `config.py` 核對一致。
-- 第二輪：43 部來源（301 個版本）調參，2026-12-24 完成（W0089），目前 `config.py` 使用這組門檻。數值來自 `experiments/output/tune-round2/tuning.json`。第二輪測試尚未執行。
+- 第二輪：43 部來源（301 個版本）調參，2026-12-24 完成（W0089），目前 `config.py` 使用這組門檻。數值來自 `experiments/output/tune-round2/tuning.json`。第二輪測試已完成（W0090），成績見 `docs/evaluation-results.md`，門檻沒有因測試結果修改。
 
 ## 簡報用：兩輪主要門檻
 

@@ -1653,3 +1653,25 @@
 - 人工決定：第二輪測試待使用者確認；未授權提交、推送與合併；未人工簽收
 - 驗收依據：無新增，P08-AC22、P08-AC24 仍未測
 - 交接：W0089 的變更未提交；W0082～W0088 已提交並推送至 `origin/feat/p08-evaluation-run`（483c02c），未合併。第二輪測試使用 `--tuning experiments/output/tune-round2/tuning.json`，執行前後不得修改 `config.py` 與判定規則
+
+## W0090 P08 完成第二輪測試並與第一輪並列
+
+- 時間與工作者：2026-12-25T00:25+08:00，Claude Code（第二輪測試）
+- 開工確認：使用者回覆「執行第 1 步，然後停止：以 40 個來源進行第二輪測試，與第一輪並列」
+- 任務與狀態：P08-AC22 完成；P08-T16 尚缺新舊凍結規則的比較，不勾選；P08 維持進行中
+- 規格確認：V1 沿用；需求、判定規則、門檻與驗收條件不變
+- 影響階段：P04、P08
+- 異動規則：無
+- 規則待辦：無
+- 管理項目：CR-009
+- 變更與原因：以 `datasets/generated_round2` 的測試組與 `tune-round2/tuning.json` 執行評估，輸出在 `experiments/output/test-round2`（不入庫），第一輪報表沒有更動。成績、並列表與案例寫入 `docs/evaluation-results.md`，README、`docs/tuning-parameters.md` 與操作清單同步更新；程式與設定沒有修改
+- 測試組結果（F1、TP／FP／FN）：raft_small_ssim 0.466、68／104／52；farneback_ssim 0.205、61／414／59；raft_small 0.269、28／60／92；farneback 0.217、33／151／87；ssim 0.200、90／692／30；diff 0.164、88／867／32；freeze 與 freeze_diff 1.000、120／0／0；freeze_ssim 0.876、120／34／0
+- 誤報與漏判：Farneback＋SSIM 的 414 次誤報有 324 次來自「舞台鼓手」的燈光變暗、40 次來自「機場航廈」；後者每 5 幀固定有一次較大跳動，疑似原始素材少了影格。漏判多數卡在光流條件。影片與門檻都不因結果更動
+- 工作區：feat/p08-evaluation-run;head=5d83d35;working_tree=modified（只有文件）;python=3.11.9;torch=2.7.1+cu128;gpu=RTX5060Ti
+- 關卡結果：{"baseline":"feat/p08-evaluation-run;head=5d83d35;working_tree=clean;python=3.11.9;torch=2.7.1+cu128;gpu=RTX5060Ti","config":"5cc30d55621e731259acb4350f23d6cc26123e6db6f3f3d4550de645df0fb434","contracts":["CT-001"],"checks":[{"name":"Ruff lint","cwd":".","argv":["ruff","check","."],"exitCode":0},{"name":"Ruff format","cwd":".","argv":["ruff","format","--check","."],"exitCode":0},{"name":"Biome","cwd":".","argv":["npx","--yes","@biomejs/biome@2.3.10","check","static/js","tests/js"],"exitCode":0},{"name":"pytest","cwd":".","argv":["python","-m","pytest"],"exitCode":0},{"name":"CT-001 消費端","cwd":".","argv":["node","--test","tests/js/*.test.js"],"exitCode":0},{"name":"CT-001 提供端","cwd":".","argv":["python","-m","pytest","tests/contracts"],"exitCode":0}],"time":"2026-12-24T16:24:57.869566+00:00"}
+- 驗證：280 個版本分析成功、失敗 0，`is_tuning_verified` 為 `true`，執行版本為 5d83d35 且沒有未提交變更，耗時只有一組且使用 cuda，總分析 14,283 秒。`quality.py --project` 六項檢查的結束碼都是 0，其中 Node 226 項、提供端契約 26 項；關卡執行期間與之後只改文件
+- 驗證失效：無；程式與 W0089 相同
+- 已知限制：兩輪的影片、門檻與凍結規則都不同，成績不能直接相減。誤報畫面由 AI 開圖核對，舞台電腦燈只依數值與影片內容判斷；不是人工簽收
+- 人工決定：新舊凍結規則的比較待使用者確認；未授權提交、推送與合併；未人工簽收
+- 驗收依據：P08-AC22 通過（使用者尚未檢視）；P08-AC24 仍未測
+- 交接：W0090 的變更未提交；W0089 已提交並推送至 `origin/feat/p08-evaluation-run`（5d83d35），未合併。下一步使用 `experiments/output/test-round2/measurements` 的特徵，不必重新分析影片
