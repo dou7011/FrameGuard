@@ -111,34 +111,45 @@ def _source_entry(source: Source, split: Split) -> dict[str, object]:
     }
 
 
-def _rejected_entry(file_name: str, reason: Reason) -> dict[str, object]:
-    return {
-        "file_name": file_name,
-        "source_id": None,
-        "split": None,
-        "reason": _reason_entry(reason),
-    }
+@dataclass(frozen=True)
+class RejectedSource:
+    file_name: str
+    reason: Reason
+    split: Split | None = None
+
+    def to_manifest_entry(self) -> dict[str, object]:
+        return {
+            "file_name": self.file_name,
+            "source_id": None,
+            "split": str(self.split) if self.split else None,
+            "reason": _reason_entry(self.reason),
+        }
+
+
+@dataclass(frozen=True)
+class SourceSelection:
+    sources: Sequence[Source]
+    rejected: Sequence[RejectedSource]
+    splits: Mapping[str, Split]
+    requested_tune: int | None = None
 
 
 @dataclass(frozen=True)
 class Dataset:
     seed: int
-    requested_tune: int
-    sources: Sequence[Source]
-    rejected: Mapping[str, Reason]
-    splits: Mapping[str, Split]
+    selection: SourceSelection
     versions: Sequence[Version]
 
     @property
     def split_sizes(self) -> Counter[Split]:
-        return Counter(self.splits.values())
+        return Counter(self.selection.splits.values())
 
     def to_manifest(self) -> dict[str, object]:
         return {
             "schema_version": SCHEMA_VERSION,
             "seed": self.seed,
             "splits": {
-                "requested_tune": self.requested_tune,
+                "requested_tune": self.selection.requested_tune,
                 "tune": self.split_sizes[Split.TUNE],
                 "test": self.split_sizes[Split.TEST],
             },
@@ -156,8 +167,11 @@ class Dataset:
                 "active_pixel_ratio": ACTIVE_PIXEL_RATIO,
             },
             "sources": [
-                *(_source_entry(source, self.splits[source.source_id]) for source in self.sources),
-                *(_rejected_entry(name, reason) for name, reason in self.rejected.items()),
+                *(
+                    _source_entry(source, self.selection.splits[source.source_id])
+                    for source in self.selection.sources
+                ),
+                *(rejected.to_manifest_entry() for rejected in self.selection.rejected),
             ],
             "versions": [version.to_manifest_entry() for version in self.versions],
         }

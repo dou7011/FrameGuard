@@ -3,21 +3,32 @@ import random
 import shutil
 import sys
 from collections import Counter
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
+from concurrent.futures import ProcessPoolExecutor
 from contextlib import suppress
+from functools import partial
 from pathlib import Path
 
 import numpy as np
 
 from detectors.console import print_file_error, use_utf8_output
 from detectors.video import iter_full_size_images
-from experiments.dataset import VARIANTS, Dataset, Variant, Version, VersionStatus
+from experiments.dataset import (
+    VARIANTS,
+    Dataset,
+    RejectedSource,
+    SourceSelection,
+    Variant,
+    Version,
+    VersionStatus,
+)
 from experiments.edits import source_indices
 from experiments.encoding import encode_h264
 from experiments.files import hash_file, write_json
 from experiments.placement import Placement, choose_placement
 from experiments.reasons import OUTPUT_FILE_ADVICE, Reason, ReasonCode
 from experiments.sources import (
+    Source,
     SourceFrames,
     inspect_sources,
     is_supported_file,
@@ -29,6 +40,7 @@ from experiments.verification import verify_video
 
 DEFAULT_SEED = 42
 DEFAULT_TUNE_SOURCES = 5
+DEFAULT_WORKERS = 1
 VIDEOS_FOLDER = "videos"
 MANIFEST_FILE = "manifest.json"
 ANNOTATIONS_FILE = "annotations.json"
@@ -96,20 +108,36 @@ def _create_version(
     )
 
 
+def _create_source_versions(
+    source: Source, split: Split, output_dir: Path, seed: int
+) -> list[Version]:
+    frames = load_source_frames(source)
+    return [_create_version(frames, variant, split, output_dir, seed) for variant in VARIANTS]
+
+
 def _build_dataset(
-    paths: Sequence[Path], output_dir: Path, seed: int, tune_sources: int
+    selection: SourceSelection, output_dir: Path, seed: int, workers: int
 ) -> Dataset:
-    sources, rejected = inspect_sources(paths)
-    splits = assign_splits((source.source_id for source in sources), seed, tune_sources)
+    sources = selection.sources
+    splits = [selection.splits[source.source_id] for source in sources]
+    create = partial(_create_source_versions, output_dir=output_dir, seed=seed)
     versions: list[Version] = []
-    for number, source in enumerate(sources, start=1):
-        print(f"處理來源 {number}/{len(sources)}：{source.path.name}", file=sys.stderr, flush=True)
-        frames = load_source_frames(source)
-        split = splits[source.source_id]
-        versions += [
-            _create_version(frames, variant, split, output_dir, seed) for variant in VARIANTS
-        ]
-    return Dataset(seed, tune_sources, sources, rejected, splits, versions)
+
+    def collect(results: Iterable[list[Version]]) -> None:
+        for number, (source, created) in enumerate(zip(sources, results, strict=True), start=1):
+            versions.extend(created)
+            print(
+                f"完成來源 {number}/{len(sources)}：{source.path.name}",
+                file=sys.stderr,
+                flush=True,
+            )
+
+    if workers == 1:
+        collect(map(create, sources, splits))
+    else:
+        with ProcessPoolExecutor(workers) as executor:
+            collect(executor.map(create, sources, splits))
+    return Dataset(seed, selection, versions)
 
 
 def _remove_partial_output(output_dir: Path) -> None:
@@ -119,19 +147,84 @@ def _remove_partial_output(output_dir: Path) -> None:
             (output_dir / name).unlink()
 
 
+def _find_source_files(input_dir: Path) -> list[Path]:
+    paths = list_source_files(input_dir)
+    if not any(is_supported_file(path) for path in paths):
+        raise DatasetError(f"在 {input_dir.name} 找不到原始來源，請確認輸入資料夾內有 MP4 影片。")
+    return paths
+
+
+def _require_empty_output(output_dir: Path) -> None:
+    if output_dir.exists() and (not output_dir.is_dir() or any(output_dir.iterdir())):
+        raise DatasetError("輸出資料夾已有內容，請指定新的或空的資料夾。")
+
+
+def _select_automatically(paths: Sequence[Path], seed: int, tune_sources: int) -> SourceSelection:
+    sources, rejected = inspect_sources(paths)
+    return SourceSelection(
+        sources,
+        [RejectedSource(name, reason) for name, reason in rejected.items()],
+        assign_splits((source.source_id for source in sources), seed, tune_sources),
+        tune_sources,
+    )
+
+
+def _select_designated(groups: Mapping[Split, Sequence[Path]]) -> SourceSelection:
+    selected: dict[str, Source] = {}
+    splits: dict[str, Split] = {}
+    rejected: list[RejectedSource] = []
+    shared: list[str] = []
+    for split, paths in groups.items():
+        sources, unusable = inspect_sources(paths)
+        rejected += [RejectedSource(name, reason, split) for name, reason in unusable.items()]
+        for source in sources:
+            if source.source_id in selected:
+                shared.append(f"{selected[source.source_id].path.name} 與 {source.path.name}")
+            selected[source.source_id] = source
+            splits[source.source_id] = split
+    if shared:
+        raise DatasetError(
+            f"同一部影片不能同時放在調參組與測試組，請從其中一組移除：{'、'.join(shared)}"
+        )
+    return SourceSelection(list(selected.values()), rejected, splits)
+
+
 def generate_dataset(
-    input_dir: Path, output_dir: Path, seed: int, tune_sources: int = DEFAULT_TUNE_SOURCES
+    input_dir: Path,
+    output_dir: Path,
+    seed: int,
+    tune_sources: int = DEFAULT_TUNE_SOURCES,
+    workers: int = DEFAULT_WORKERS,
 ) -> Dataset:
     if tune_sources < 0:
         raise DatasetError("調參組來源數不可為負數，請指定 0 以上的整數。")
-    paths = list_source_files(input_dir)
-    if not any(is_supported_file(path) for path in paths):
-        raise DatasetError("找不到原始來源，請確認輸入資料夾內有 MP4 影片。")
-    if output_dir.exists() and (not output_dir.is_dir() or any(output_dir.iterdir())):
-        raise DatasetError("輸出資料夾已有內容，請指定新的或空的資料夾。")
+    paths = _find_source_files(input_dir)
+    _require_empty_output(output_dir)
+    selection = _select_automatically(paths, seed, tune_sources)
+    return _write_dataset(selection, output_dir, seed, workers)
+
+
+def generate_designated_dataset(
+    tune_dir: Path,
+    test_dir: Path,
+    output_dir: Path,
+    seed: int,
+    workers: int = DEFAULT_WORKERS,
+) -> Dataset:
+    groups = {
+        Split.TUNE: _find_source_files(tune_dir),
+        Split.TEST: _find_source_files(test_dir),
+    }
+    _require_empty_output(output_dir)
+    return _write_dataset(_select_designated(groups), output_dir, seed, workers)
+
+
+def _write_dataset(
+    selection: SourceSelection, output_dir: Path, seed: int, workers: int
+) -> Dataset:
     (output_dir / VIDEOS_FOLDER).mkdir(parents=True)
     try:
-        dataset = _build_dataset(paths, output_dir, seed, tune_sources)
+        dataset = _build_dataset(selection, output_dir, seed, workers)
         write_json(output_dir / MANIFEST_FILE, dataset.to_manifest())
         write_json(output_dir / ANNOTATIONS_FILE, dataset.to_annotations())
     except BaseException:
@@ -141,8 +234,8 @@ def generate_dataset(
 
 
 def _print_summary(dataset: Dataset) -> None:
-    for file_name, reason in dataset.rejected.items():
-        print(f"未採用來源 {file_name}：{reason.message}")
+    for rejected in dataset.selection.rejected:
+        print(f"未採用來源 {rejected.file_name}：{rejected.reason.message}")
     for version in dataset.versions:
         label = STATUS_LABELS[version.status]
         for notice in version.notices:
@@ -153,21 +246,52 @@ def _print_summary(dataset: Dataset) -> None:
     print("、".join(f"{label} {counts[status]} 部" for status, label in STATUS_LABELS.items()))
 
 
-def main(argv: Sequence[str] | None = None) -> int:
-    use_utf8_output()
+def _parse_options(argv: Sequence[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="產生受控刪幀與凍結的測試資料")
-    parser.add_argument("--input", type=Path, required=True, help="原始來源資料夾")
+    parser.add_argument("--input", type=Path, help="原始來源資料夾，自動分成調參組與測試組")
+    parser.add_argument("--tune-input", type=Path, help="指定的調參來源資料夾")
+    parser.add_argument("--test-input", type=Path, help="指定的測試來源資料夾")
     parser.add_argument("--output", type=Path, required=True, help="新的或空的輸出資料夾")
     parser.add_argument("--seed", type=int, default=DEFAULT_SEED, help="隨機種子")
     parser.add_argument(
         "--tune-sources",
         type=int,
-        default=DEFAULT_TUNE_SOURCES,
-        help="調參組的來源數，最多為可用來源的一半",
+        help=f"自動分組時調參組的來源數，預設 {DEFAULT_TUNE_SOURCES}，最多為可用來源的一半",
     )
-    args = parser.parse_args(argv)
+    parser.add_argument(
+        "--workers", type=int, default=DEFAULT_WORKERS, help="同時處理的來源數，不影響產生結果"
+    )
+    options = parser.parse_args(argv)
+    designated = (options.tune_input, options.test_input)
+    if options.input and any(designated):
+        parser.error("--input 不能和 --tune-input、--test-input 一起使用。")
+    if not options.input and not all(designated):
+        parser.error("請指定 --input，或同時指定 --tune-input 與 --test-input。")
+    if options.tune_sources is not None and not options.input:
+        parser.error("--tune-sources 只能和 --input 一起使用。")
+    if options.workers < 1:
+        parser.error("--workers 請指定 1 以上的整數。")
+    return options
+
+
+def _generate(options: argparse.Namespace) -> Dataset:
+    if options.input:
+        tune_sources = options.tune_sources
+        if tune_sources is None:
+            tune_sources = DEFAULT_TUNE_SOURCES
+        return generate_dataset(
+            options.input, options.output, options.seed, tune_sources, options.workers
+        )
+    return generate_designated_dataset(
+        options.tune_input, options.test_input, options.output, options.seed, options.workers
+    )
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    use_utf8_output()
+    options = _parse_options(argv)
     try:
-        dataset = generate_dataset(args.input, args.output, args.seed, args.tune_sources)
+        dataset = _generate(options)
     except DatasetError as error:
         print(str(error), file=sys.stderr)
         return 1

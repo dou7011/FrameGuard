@@ -18,10 +18,16 @@ from detectors.errors import ERROR_MESSAGES, ErrorCode
 from detectors.video import iter_frames, probe_video
 from experiments import frame_clips
 from experiments.edits import Deletion, Edit, Freeze
-from experiments.generate_test import DatasetError, generate_dataset, main
+from experiments.generate_test import (
+    DatasetError,
+    generate_dataset,
+    generate_designated_dataset,
+    main,
+)
 from experiments.placement import choose_placement
 from experiments.reasons import REASON_MESSAGES, Reason, ReasonCode
 from experiments.sources import inspect_source, load_source_frames
+from experiments.splits import assign_splits
 from experiments.verification import verify_video
 from tests.video_factory import (
     EARLY_WALK_END,
@@ -497,6 +503,127 @@ def test_manifest_records_requested_and_actual_split_sizes(tmp_path: Path) -> No
     manifest = generate(tmp_path)
 
     assert manifest["splits"] == {"requested_tune": 5, "tune": 1, "test": 2}
+
+
+def write_designated_sources(root: Path) -> None:
+    write_source(root / "tune", "first.mp4", frame_count=50)
+    write_source(root / "tune", "second.mp4", frame_count=51)
+    write_source(root / "tune", "third.mp4", frame_count=52)
+    write_source(root / "test", "first.mp4", frame_count=53)
+
+
+def designated_command(root: Path) -> list[str]:
+    return [
+        *("--tune-input", str(root / "tune")),
+        *("--test-input", str(root / "test")),
+        *("--output", str(root / "out")),
+    ]
+
+
+def test_designated_sources_stay_in_their_group(tmp_path: Path) -> None:
+    write_designated_sources(tmp_path)
+
+    assert main(designated_command(tmp_path)) == 0
+
+    manifest = load_document(tmp_path / "out", "manifest.json")
+    annotations = load_document(tmp_path / "out", "annotations.json")
+    sources = [(source["split"], source["frame_count"]) for source in manifest["sources"]]
+    groups = {source["source_id"]: source["split"] for source in manifest["sources"]}
+    assert sources == [("tune", 50), ("tune", 51), ("tune", 52), ("test", 53)]
+    assert manifest["splits"] == {"requested_tune": None, "tune": 3, "test": 1}
+    assert annotations["versions"]
+    for version in manifest["versions"] + annotations["versions"]:
+        assert version["split"] == groups[version["source_id"]]
+
+
+def test_same_video_in_both_groups_is_refused(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    write_designated_sources(tmp_path)
+    shutil.copy(tmp_path / "tune" / "second.mp4", tmp_path / "test" / "renamed.mp4")
+
+    exit_code = main(designated_command(tmp_path))
+
+    message = capsys.readouterr().err
+    assert exit_code == 1
+    assert "second.mp4" in message
+    assert "renamed.mp4" in message
+    assert "first.mp4" not in message
+    assert not (tmp_path / "out").exists()
+
+
+@pytest.mark.parametrize("empty_group", ["tune", "test"])
+def test_designated_group_without_videos_is_refused(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], empty_group: str
+) -> None:
+    write_designated_sources(tmp_path)
+    shutil.rmtree(tmp_path / empty_group)
+
+    assert main(designated_command(tmp_path)) == 1
+
+    assert "找不到" in capsys.readouterr().err
+    assert not (tmp_path / "out").exists()
+
+
+def test_unusable_files_with_one_name_are_listed_for_each_group(tmp_path: Path) -> None:
+    write_designated_sources(tmp_path)
+    for group in ("tune", "test"):
+        (tmp_path / group / "broken.mp4").write_bytes(b"broken")
+
+    generate_designated_dataset(tmp_path / "tune", tmp_path / "test", tmp_path / "out", 42)
+
+    sources = load_document(tmp_path / "out", "manifest.json")["sources"]
+    rejected = [source["split"] for source in sources if source["file_name"] == "broken.mp4"]
+    assert rejected == ["tune", "test"]
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        [],
+        ["--tune-input", "tune"],
+        ["--test-input", "test"],
+        ["--input", "original", "--tune-input", "tune", "--test-input", "test"],
+        ["--tune-input", "tune", "--test-input", "test", "--tune-sources", "3"],
+        ["--input", "original", "--workers", "0"],
+    ],
+)
+def test_conflicting_source_arguments_are_refused(tmp_path: Path, arguments: list[str]) -> None:
+    with pytest.raises(SystemExit) as stopped:
+        main([*arguments, "--output", str(tmp_path / "out")])
+
+    assert stopped.value.code == 2
+    assert not (tmp_path / "out").exists()
+
+
+def test_automatic_groups_do_not_change() -> None:
+    splits = assign_splits("abcdef", 42, 2)
+
+    assert {name for name, split in splits.items() if split == "tune"} == {"c", "f"}
+
+
+def test_group_choice_does_not_change_the_generated_videos(tmp_path: Path) -> None:
+    write_designated_sources(tmp_path)
+    generate_dataset(tmp_path / "tune", tmp_path / "automatic", 42)
+    generate_designated_dataset(tmp_path / "tune", tmp_path / "test", tmp_path / "out", 42)
+
+    automatic = load_document(tmp_path / "automatic", "annotations.json")["versions"]
+    designated = load_document(tmp_path / "out", "annotations.json")["versions"]
+    hashes = {version["file"]: version["sha256"] for version in designated}
+    assert automatic
+    assert {version["file"]: version["sha256"] for version in automatic}.items() <= hashes.items()
+
+
+def test_worker_count_does_not_change_the_dataset(tmp_path: Path) -> None:
+    write_designated_sources(tmp_path)
+    folders = (tmp_path / "tune", tmp_path / "test")
+
+    generate_designated_dataset(*folders, tmp_path / "single", 42)
+    generate_designated_dataset(*folders, tmp_path / "parallel", 42, workers=2)
+
+    for name in ("manifest.json", "annotations.json"):
+        single = (tmp_path / "single" / name).read_bytes()
+        assert (tmp_path / "parallel" / name).read_bytes() == single
 
 
 def test_negative_tune_source_count_is_refused(tmp_path: Path) -> None:
