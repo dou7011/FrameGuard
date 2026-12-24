@@ -137,6 +137,7 @@ FREEZE_AFTER_ACTIVITY_REASON = "連續 {count} 幀高度相似，僅之前可見
 FREEZE_BEFORE_ACTIVITY_REASON = "連續 {count} 幀高度相似，僅之後可見活動，之前的證據不足。"
 NO_ACTIVITY_REASON = "連續 {count} 幀高度相似，但前後活動都不足，無法區分自然靜止與凍結。"
 RESIDUE_NOTE = "起訖處含 {count} 幀壓縮殘差。"
+GAP_NOTE = "中間含 {count} 幀壓縮殘差。"
 NO_BASELINE_REASON = "SSIM 或位移的有效鄰近接點不足，無法建立局部門檻。"
 
 
@@ -324,6 +325,22 @@ class _ChangeMap:
             self.measure_activity(slice(start, start + size)).is_sufficient for start in starts
         )
 
+    def find_still_runs(self) -> list[range]:
+        merged: list[range] = []
+        for run in _runs(self.is_low):
+            if len(run) < self.config.freeze_min_low_change_pairs:
+                continue
+            if merged and self._is_residue_gap(range(merged[-1].stop, run.start)):
+                merged[-1] = range(merged[-1].start, run.stop)
+            else:
+                merged.append(run)
+        return merged
+
+    def _is_residue_gap(self, gap: range) -> bool:
+        return len(gap) <= self.config.freeze_max_gap_pairs and bool(
+            self.is_within_residue[gap.start : gap.stop].all()
+        )
+
     def include_residue(self, low_pairs: range) -> range:
         before = range(low_pairs.start - 1, -1, -1)
         after = range(low_pairs.stop, len(self.diff))
@@ -341,7 +358,11 @@ class _ChangeMap:
 
 
 def _still_reason(
-    frame_count: int, residue_count: int, has_activity_before: bool, has_activity_after: bool
+    frame_count: int,
+    residue_count: int,
+    gap_count: int,
+    has_activity_before: bool,
+    has_activity_after: bool,
 ) -> str:
     if has_activity_before and has_activity_after:
         reason = FREEZE_REASON
@@ -351,16 +372,19 @@ def _still_reason(
         reason = FREEZE_BEFORE_ACTIVITY_REASON
     else:
         reason = NO_ACTIVITY_REASON
-    note = RESIDUE_NOTE.format(count=residue_count) if residue_count else ""
-    return reason.format(count=frame_count) + note
+    residue_note = RESIDUE_NOTE.format(count=residue_count) if residue_count else ""
+    gap_note = GAP_NOTE.format(count=gap_count) if gap_count else ""
+    return reason.format(count=frame_count) + residue_note + gap_note
 
 
 def _still_evidence(
-    changes: _ChangeMap, low_pairs: range, frame_count: int
+    changes: _ChangeMap, still_run: range, frame_count: int
 ) -> tuple[Evidence, ...]:
     limits = changes.limits
-    low = slice(low_pairs.start, low_pairs.stop)
-    max_diff, min_ssim = float(changes.diff[low].max()), float(changes.ssim[low].min())
+    run = slice(still_run.start, still_run.stop)
+    is_low = changes.is_low[run]
+    max_diff = float(changes.diff[run][is_low].max())
+    min_ssim = float(changes.ssim[run][is_low].min())
     min_frames = changes.config.freeze_min_low_change_pairs + 1
     return (
         Evidence(Feature.SIMILAR_FRAME_COUNT, frame_count, min_frames, Operator.AT_LEAST, hit=True),
@@ -372,10 +396,8 @@ def _still_evidence(
 def _find_still_intervals(changes: _ChangeMap, timeline: _Timeline) -> list[IntervalEvent]:
     config = changes.config
     intervals = []
-    for low_pairs in _runs(changes.is_low):
-        if len(low_pairs) < config.freeze_min_low_change_pairs:
-            continue
-        pairs = changes.include_residue(low_pairs)
+    for still_run in changes.find_still_runs():
+        pairs = changes.include_residue(still_run)
         entry_pair, exit_pair = pairs.start - 1, pairs.stop
         frame_count = len(pairs) + 1
         window_start = max(0, entry_pair - config.activity_window_pairs)
@@ -383,11 +405,12 @@ def _find_still_intervals(changes: _ChangeMap, timeline: _Timeline) -> list[Inte
         before = changes.measure_activity(slice(window_start, max(0, entry_pair)))
         after = changes.measure_activity(slice(exit_pair + 1, window_stop))
         evidence = (
-            *_still_evidence(changes, low_pairs, frame_count),
+            *_still_evidence(changes, still_run, frame_count),
             *before.evidence(ACTIVITY_BEFORE),
             *after.evidence(ACTIVITY_AFTER),
         )
-        residue_count = len(pairs) - len(low_pairs)
+        residue_count = len(pairs) - len(still_run)
+        gap_count = int((~changes.is_low[still_run.start : still_run.stop]).sum())
         intervals.append(
             timeline.interval(
                 EventKind.FREEZE
@@ -396,7 +419,11 @@ def _find_still_intervals(changes: _ChangeMap, timeline: _Timeline) -> list[Inte
                 pairs,
                 evidence,
                 _still_reason(
-                    frame_count, residue_count, before.is_sufficient, after.is_sufficient
+                    frame_count,
+                    residue_count,
+                    gap_count,
+                    before.is_sufficient,
+                    after.is_sufficient,
                 ),
             )
         )

@@ -31,6 +31,7 @@ class DetectionConfig(_PositiveSettings):
     freeze_residue_max_diff: float = 0.7
     freeze_residue_min_ssim: float = 0.99
     freeze_residue_max_pairs: int = 3
+    freeze_max_gap_pairs: int = 1
     activity_window_pairs: int = 15
     activity_min_valid_pairs: int = 5
     activity_min_active_pairs: int = 3

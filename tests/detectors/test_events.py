@@ -29,6 +29,7 @@ CONFIG = DetectionConfig(
     freeze_residue_max_diff=1.5,
     freeze_residue_min_ssim=0.97,
     freeze_residue_max_pairs=3,
+    freeze_max_gap_pairs=1,
     activity_window_pairs=15,
     activity_min_valid_pairs=5,
     activity_min_active_pairs=3,
@@ -446,6 +447,64 @@ def test_freeze_with_residue_reports_it_and_keeps_evidence_within_thresholds() -
     assert evidence[Feature.MAX_DIFF].value == 0
     assert "2 幀" in event.reason
     assert "壓縮殘差" in event.reason
+
+
+def test_freeze_split_by_one_residue_pair_is_reported_once() -> None:
+    result = Scene(200).freeze(100, 160).at(130, RESIDUE).detect()
+
+    assert freeze_ranges(result) == [(100, 160)]
+
+
+def test_freeze_split_by_several_separate_residue_pairs_is_reported_once() -> None:
+    result = Scene(200).freeze(80, 160).at(100, RESIDUE).at(130, RESIDUE).detect()
+
+    assert freeze_ranges(result) == [(80, 160)]
+
+
+def test_merged_freeze_explains_the_gap_and_keeps_evidence_within_thresholds() -> None:
+    (event,) = Scene(200).freeze(100, 160).at(130, RESIDUE).detect().freeze_events
+
+    evidence = {item.feature: item for item in event.evidence}
+    assert evidence[Feature.SIMILAR_FRAME_COUNT].value == 60
+    assert (evidence[Feature.MAX_DIFF].value, evidence[Feature.MIN_SSIM].value) == (0, 1)
+    assert "中間含 1 幀壓縮殘差" in event.reason
+    assert "起訖處" not in event.reason
+
+
+def test_visible_change_between_two_freezes_keeps_them_separate() -> None:
+    result = Scene(200).freeze(100, 160).at(130, MOVING).detect()
+
+    assert freeze_ranges(result) == [(100, 130), (130, 160)]
+
+
+@pytest.mark.parametrize("values", [(1.6, 0.98, 0.1), (1.0, 0.96, 0.1)])
+def test_gap_must_stay_within_both_residue_limits(values: tuple[float, float, float]) -> None:
+    result = Scene(200).freeze(100, 160).at(130, values).detect()
+
+    assert freeze_ranges(result) == [(100, 130), (130, 160)]
+
+
+def test_gap_longer_than_the_limit_keeps_freezes_separate() -> None:
+    result = Scene(200).freeze(100, 160).between(130, 131, RESIDUE).detect()
+
+    assert len(freeze_ranges(result)) == 2
+
+
+def test_short_still_sections_are_not_joined_into_a_freeze() -> None:
+    result = Scene(200).freeze(100, 107).at(104, RESIDUE).detect()
+
+    assert freeze_ranges(result) == []
+
+
+def test_residue_spike_joining_a_freeze_is_not_reported_as_a_deletion() -> None:
+    scene = slow_scene_with_freeze().at(115, (0.5, 0.9925, 0.12))
+
+    result = scene.detect(SENSITIVE_CONFIG)
+
+    assert freeze_ranges(result) == [(100, 130)]
+    for detection in result.methods.values():
+        assert detection.deletion_events == ()
+        assert [item.frame for item in detection.boundary_candidates] == [115]
 
 
 @pytest.mark.parametrize("name", ["farneback_min_delta", "freeze_max_diff", "neighbor_radius"])
