@@ -109,7 +109,7 @@ pip-audit -r requirements-dev.txt
 
 網頁操作依[前端人工驗收清單](tests/manual/frontend_checklist.md)在桌面版 Chrome 與 Edge 驗收。
 
-批次評估先跑調參組選門檻，確定寫入設定後才跑測試組（第一輪已完成，P08 尚未人工驗收）：
+批次評估先跑調參組選門檻，確定寫入設定後才跑測試組（兩輪都已完成，P08 已驗收）：
 
 ```sh
 python -m experiments.evaluate --dataset datasets/generated --split tune --output experiments/output/tune

@@ -1,7 +1,7 @@
 # FrameGuard 工作約定
 
 <!-- project-pilot:begin -->
-> 專案同步：W0090（P08）｜當前：P08（進行中）
+> 專案同步：W0093（P08）｜當前：P09（待開始）
 <!-- project-pilot:end -->
 
 適用於所有在此專案工作的 AI，不需安裝原始 Skill。說明及文件使用繁體中文。共用底線為 `docs/ai/RULES.md` 的 CORE、GIT、TEST 與 LOCAL-01～LOCAL-03。程式碼註解依 CORE-02：預設不新增註解（含 docstring、JSDoc、TODO），以命名、型別、具名常數與測試表達；工具或授權要求除外。產品介面、錯誤訊息與說明使用繁體中文，識別字、檔名、API 欄位使用英文。例外：PY-04 不做型別檢查、FLASK-04 本機使用 Flask 內建伺服器、WEB-03 採精簡版。每次 commit、push、merge 前分別取得使用者授權（GIT-01），commit 訊息用 `<type>(<scope>): <繁體中文說明>`。需求來源原檔「整合後 計畫書.md」不得修改。
