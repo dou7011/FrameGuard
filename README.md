@@ -78,7 +78,7 @@ python -m detectors.analyzer 影片.mp4
 - 結果以 JSON 輸出到標準輸出，進度與錯誤輸出到標準錯誤；失敗時結束碼為 1，且不輸出結果。
 - `methods` 分別列出兩種光流的疑似刪幀，`shared.freeze_events` 是共用的疑似凍結，`shared.undetermined_intervals` 是無法判定區間（前後活動不足，分不出自然靜止與凍結）。
 - `boundary_candidates` 是落在凍結起點到恢復點之間的刪幀候選，只供參考，不算刪幀。
-- 判定參數集中在 `config.py`，目前是初始值，尚未以實拍影片校準。
+- 判定參數集中在 `config.py`，刪幀與凍結門檻由 10 部實拍影片的調參組選出；第一輪以另外 33 部測試，成績與限制見[測試結果](docs/evaluation-results.md)。
 
 ## 測試方式
 
@@ -109,7 +109,7 @@ pip-audit -r requirements-dev.txt
 
 網頁操作依[前端人工驗收清單](tests/manual/frontend_checklist.md)在桌面版 Chrome 與 Edge 驗收。
 
-批次評估先跑調參組選門檻，確定寫入設定後才跑測試組（P08 尚未以實際影片驗收）：
+批次評估先跑調參組選門檻，確定寫入設定後才跑測試組（第一輪已完成，P08 尚未人工驗收）：
 
 ```sh
 python -m experiments.evaluate --dataset datasets/generated --split tune --output experiments/output/tune
@@ -132,6 +132,8 @@ python -m experiments.frame_clips --output datasets/frame_clips
 - 每個來源產生正常、刪 5／15／30 幀、凍結 15／30／60 幀共 7 版，統一移除音訊並以相同參數重新編碼。
 - `annotations.json` 是答案，只供評估使用，並記錄每部影片的 SHA-256；評估前內容不符的影片會列為失敗，不計分；`manifest.json` 記錄種子、來源、分組、影格數，以及未產生或驗證失敗的原因。
 - 輸出資料夾必須是新的或空的。`--tune-sources` 指定調參組來源數，預設 5，最多為可用來源的一半；實際數量記在 `manifest.json` 的 `splits`。
+- 要自行決定分組時，以 `--tune-input` 與 `--test-input` 取代 `--input`，分別指定調參與測試的來源資料夾；同一個檔案同時出現在兩組會停止並列出檔名。
+- `--workers` 指定同時處理的來源數，預設 1；數量不影響產生的內容，只影響時間、處理器與記憶體用量。
 - 來源至少要有「修改長度＋32」幀才能產生該版本，例如凍結 60 幀需要 92 幀。
 - 選位優先採用前後都有活動且看得出變化的位置，其次是看得出變化的位置；所有位置都看不出變化時才標 `is_low_discernibility`，例如全靜止的影片。未採用最佳位置的原因記在 `manifest.json` 的 `placement_issue`。
 - `manifest.json` 的 `is_position_confirmed` 為 `false` 時，表示畫面變化太小，無法從畫面核對答案是否差一幀，請人工確認。
@@ -155,6 +157,7 @@ RAFT Small 使用 TorchVision 官方 `Raft_Small_Weights.DEFAULT`，安裝階段
 
 - 第一版只支援 MP4／H.264、固定幀率、長度 ≤ 120 秒、≤ 200 MiB；長邊縮到 320 像素後，短邊不足 7 像素的狹長影片會被拒絕。
 - 凍結離影片開頭或結尾不到 15 幀時，附近的一般移動可能被多報為疑似刪幀。
+- 影片壓縮可能讓凍結期間的某一幀略有變化，程式會把只隔 1 組影格的兩段合併；因此兩段很接近的靜止，若中間只有極小變化，也會列為同一次凍結。
 - 分段式 MP4 若沒有結尾索引（`mfra`），無法確認是否完整，會被拒絕；確認檔案完整後可用 `ffmpeg -i 輸入.mp4 -c copy 輸出.mp4` 轉成一般 MP4。
 - 掉幀、正常剪輯、光線改變、鏡頭晃動、自然靜止與重新壓縮都可能影響結果，事件須人工回看確認。
 - 瀏覽器無法確認畫面就是指定影格時會明示，不會標成相符。起始時間不為零的影片，最後幾幀可能無法定位。
