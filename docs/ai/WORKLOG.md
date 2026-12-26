@@ -1754,3 +1754,110 @@
 - 驗收依據：無，P09-AC06、P09-AC07 未測
 - 人工步驟：取得啟動服務與 P09 的授權後，依 `tests/manual/frontend_checklist.md` 在 Chrome、Edge 逐項操作並填寫結果
 - 交接：W0094 的文件變更未提交；04212af 未推送，`origin/feat/p07-side-by-side` 停在 1fa807f，尚未合併至 `main`。`experiments/output_test`、`output_test_mini`、`output_test_mini_repeat`、`output_test_repeat`、`output_tune`、`output_tune_mini` 是先前的評估輸出，未追蹤，不提交
+
+## W0095 P09 開工
+
+- 時間與工作者：2026-12-25T13:45+08:00，Claude Code（P09 實作）
+- 開工確認：P09 使用者於 2026-12-25 明確回覆「授權 P09 開工」，核准 P09-T01～P09-T06 與 P09-AC01～P09-AC07 的工作範圍；不包含提交、推送、合併，也不包含在電腦上安裝軟體
+- 任務與狀態：P09 由待開始改為進行中；先做沒有前置任務的 P09-T01、P09-T03
+- 規格確認：V1 沿用，未變更需求與驗收條件
+- 影響階段：P09
+- 異動規則：無
+- 規則待辦：無
+- 管理項目：無
+- 變更與原因：依使用者授權登記開工；尚未修改程式。W0094 交接寫的「未提交、未推送、尚未合併」已過時，該批變更已提交為 f0a27dc 並在 `main` 與 `origin/main`
+- 工作區：feat/p09-delivery;head=f0a27dc;working_tree=modified（只有文件）
+- 驗證：`sync.py --ready` 結構檢查通過，無阻塞；W0094 的關卡之後只有文件變更（04212af 到 f0a27dc）。Ruff、Ruff format 與 Node 254 項在本機重跑通過，pytest 只清點為 556 項，未重跑
+- 人工決定：核准開工
+- 驗收依據：P09-AC01～P09-AC07 尚未執行
+- 交接：變更未提交。工作區另有未追蹤的 `feature-pilot/`（Skill 說明檔，2026-12-25 13:15 出現），不是本階段的產出，未修改也不提交
+
+## W0096 P09 完成 README 與依賴複查
+
+- 時間與工作者：2026-12-25T13:52+08:00，Claude Code（P09 實作）
+- 開工確認：P09 沿用 W0095 的開工授權
+- 任務與狀態：P09-T01、P09-T03 完成；P09 維持進行中，目前任務改為 P09-T02
+- 規格確認：V1 沿用，需求與驗收條件不變
+- 影響階段：P02、P08、P09
+- 異動規則：無
+- 規則待辦：無
+- 管理項目：無
+- 變更與原因：README 改寫狀態、環境需求、安裝步驟與已知限制，新增各平台實測狀態、硬體需求與分析時間，移除「待確認」與過期說明。`node --test tests/js/` 在 Node 24 會以找不到模組失敗，README、AGENTS.md、SPEC 第 9 章與 P09 改為 `quality.json` 使用的 `node --test "tests/js/*.test.js"`。SPEC 追溯表的「真實 CUDA 未測」依 P08 的評估結果更正。程式與設定沒有修改
+- 工作區：feat/p09-delivery;head=f0a27dc;working_tree=modified;python=3.12.3;torch=2.7.1;device=cpu;ffmpeg=7.1;node=24.15.0
+- 驗證：`pip-audit` 三份：Pillow 1 項、PyTorch 9 項、pytest 1 項，與 W0047 相同，沒有新漏洞。以 pip 模擬安裝解析 Python 3.11 的 Windows、macOS 依賴，版本與授權清單一致。RAFT 權重的 SHA-256 與紀錄相同，Chart.js 檔案自 8e1410e 後未變。Intel Mac 找不到 PyTorch 2.7.1；Linux x86_64 可解析，未安裝。M3 Pro 以 CPU 分析 1280×720、30 FPS、10 秒合成影片需 42.4 秒。品質檢查分組同時執行：pytest 556 項（tests/detectors 200、tests/experiments 與根目錄測試 249、tests/api 與 tests/contracts 107）、Node 254 項、Ruff、Ruff format、Biome 全部通過
+- 已知限制：沒有以 `quality.py --project` 產生關卡結果，送驗前須在最終版本重跑。量測使用 Python 3.12.3，不是專案指定的 3.11。這台 Mac 虛擬環境的 `ffprobe` 是指向 `ffmpeg` 的連結，`check_env` 只看能否執行，因此誤報為可用；是否讓檢查核對工具名稱待使用者決定。RULES.md 的適用矩陣與 LOCAL-01 仍寫 `node --test tests/js/`，屬規則條文，未修改，實際關卡依 `quality.json`
+- 人工決定：無
+- 驗收依據：P09-AC02 的 README 標示與稽核部分有證據，待 P09-T02 更新平台狀態後再勾選；其餘未執行
+- 交接：變更未提交。P09-T02 需要 Python 3.11 與 FFmpeg；這台 Mac 的 Homebrew 不認得 macOS 26，須先更新。`feature-pilot/` 仍為未追蹤，不提交
+
+## W0097 P09 準備展示影片
+
+- 時間與工作者：2026-12-25T14:15+08:00，Claude Code（P09 實作）
+- 開工確認：P09 沿用 W0095 的開工授權；使用者要求先準備兩部展示影片，各含原版與 3 部處理版，並說明動手腳的位置
+- 任務與狀態：P09-T04 的影片素材先行準備，任務不勾選；目前任務仍為 P09-T02
+- 規格確認：V1 沿用，需求與驗收條件不變
+- 影響階段：P09
+- 異動規則：無
+- 規則待辦：無
+- 管理項目：無
+- 變更與原因：這台 Mac 沒有實拍影片，素材網站的條款不允許單獨公開影片，因此以程式繪製兩個固定鏡頭場景。影片、答案、雜湊與產生程式都在 `datasets/demo_showcase`，不進版本控制；專案程式與設定沒有修改
+- 工作區：feat/p09-delivery;head=f0a27dc;working_tree=modified;python=3.12.3;torch=2.7.1;device=cpu
+- 驗證：8 部影片重新解碼後，每一幀都與預定的來源影格相符；重新產生的檔案雜湊相同。動手腳的位置在分析前固定，之後未調整。以 `python -m detectors.analyzer` 分析：刪幀 9 處，Farneback＋SSIM 找到 8 處、RAFT Small＋SSIM 找到 7 處；凍結 6 處全部找到，其中 3 處起點晚 4～7 幀；兩部原版與所有處理版都沒有誤報。漏掉的是 `room_edit2.mp4` 的刪 5 幀（兩種方法）與刪 15 幀（RAFT），原因是位移未超過門檻
+- 已知限制：繪製影片比實拍乾淨，成績不能代表系統準確率。尚未在網頁上傳與播放這 8 部影片
+- 人工決定：無；採用繪製影片或改用自錄影片待使用者決定
+- 驗收依據：無，P09-T04 未完成
+- 交接：文件變更未提交。`datasets/demo_showcase` 只存在這台 Mac，換電腦須另外複製
+
+## W0098 P09 macOS 新環境與斷網實測
+
+- 時間與工作者：2026-12-25T14:56+08:00，Claude Code（P09 實作）
+- 開工確認：P09 沿用 W0095 的開工授權；使用者要求執行 P09-T02 的 macOS 部分，包含安裝 Python 3.11 與 FFmpeg，做完後停止
+- 任務與狀態：P09-T02 的 macOS 部分完成，Windows 未執行，任務不勾選
+- 規格確認：V1 沿用，需求與驗收條件不變
+- 影響階段：P09
+- 異動規則：無
+- 規則待辦：無
+- 管理項目：無
+- 變更與原因：README 更新 macOS 實測狀態，並加入 Homebrew 安裝方式與找不到指令時的處理；`THIRD_PARTY_NOTICES` 註明 filelock 在 macOS 的實際版本。程式、測試與設定沒有修改。這台 Mac 的 Homebrew 由 2024-08 的版本更新為 7.0.22，新增 Python 3.11.18、FFmpeg 9.1 與其相依套件；預設的 `python3` 仍是 3.12.3
+- 工作區：feat/p09-delivery;head=f0a27dc;working_tree=modified;python=3.11.18;torch=2.7.1;device=cpu
+- 驗證：從 GitHub 重新 clone（f0a27dc），使用空白的家目錄，依 README 第 3～7 步的指令安裝，全部結束碼 0，`check_env` 正常。封鎖外部網路後，以 Chrome 159 無介面模式分析 `street_edit3.mp4`：32 秒完成，三處事件與答案一致，曲線有繪出，外部請求 0 個，主控台沒有錯誤。分析中取消約 1 秒完成，上傳途中取消 0.2 秒，暫存影片都已清除。分析中與上傳中按 Ctrl+C 都在 1 秒內結束，沒有殘留程序或資料夾；前次強制結束留下的資料夾在下次啟動時清除。移走權重後顯示準備指令，沒有自動下載。新環境自動測試：pytest 556 項、Node 254 項、Ruff、format、Biome 全部通過。截圖在 `experiments/output/p09_macos`，不進版本控制
+- 已知限制：以系統沙箱封鎖伺服器的外部連線，並讓 Chrome 無法解析外部網址，沒有實際關閉 Wi-Fi。沒有以 `quality.py --project` 產生關卡結果。原專案資料夾的 `.venv` 仍是 Python 3.12.3，`ffprobe` 仍是 `ffmpeg` 的連結。這台 Mac 的 `~/.zprofile` 沒有 Homebrew 路徑，未代為修改
+- 人工決定：使用者同意安裝 Python 3.11 與 FFmpeg
+- 驗收依據：P09-AC01、P09-AC05 有 macOS 證據，待 Windows 實測；人工驗收未確認
+- 交接：變更未提交。下一步由使用者在 Windows 實測；P09-T04、P09-T05 的前置仍未完成
+
+## W0099 P09 README 新增自製測試影片步驟
+
+- 時間與工作者：2026-12-26T14:08+08:00，Claude Code（P09 實作）
+- 開工確認：P09 沿用 W0095 的開工授權；使用者要求在 README 說明如何用 `generate_test.py` 製作測試影片，供老師試用
+- 任務與狀態：補充 P09-T01 的 README，任務維持完成；目前任務仍為 P09-T02
+- 規格確認：V1 沿用，需求與驗收條件不變
+- 影響階段：P09
+- 異動規則：無
+- 規則待辦：無
+- 管理項目：無
+- 變更與原因：`README.md` 新增「自己製作測試影片」，包含拍攝條件、轉檔、產生版本、上傳與核對答案；程式、測試與設定沒有修改
+- 工作區：feat/p09-delivery;head=f0a27dc;working_tree=modified;python=3.12.3;torch=2.7.1;device=cpu
+- 驗證：在另一份 clone 取出 README 的 macOS 指令原樣執行。輸入是由展示影片轉成的模擬手機影片（直拍旋轉、HEVC 10 位元、變動幀率、含聲音），轉檔與產生 7 個版本共約 18 秒，畫面方向正確。分析正常版、刪 30 幀與凍結 30 幀，位置與答案完全相同，正常版沒有誤報。`--seed 7` 會改變位置；輸出資料夾已有內容時顯示說明並停止
+- 已知限制：沒有使用真的手機影片，Windows 指令未執行。繪製畫面的結果不能代表實拍成績。只改 README 與專案文件，沒有重跑自動測試
+- 人工決定：無
+- 驗收依據：無，人工驗收未確認
+- 交接：變更未提交。Windows 實測時一併照這段步驟執行一次
+
+## W0100 P09 提交並推送文件變更
+
+- 時間與工作者：2026-12-26T14:16+08:00，Claude Code（P09 實作）
+- 開工確認：P09 沿用 W0095 的開工授權；使用者回覆「先幫我commit push」，核准提交目前的文件變更並推送到 `feat/p09-delivery`，不包含合併到 `main`
+- 任務與狀態：P09-T01、P09-T03 完成，P09-T02 的 macOS 部分完成；目前任務仍為 P09-T02
+- 規格確認：V1 沿用，需求與驗收條件不變
+- 影響階段：P09
+- 異動規則：無
+- 規則待辦：無
+- 管理項目：無
+- 變更與原因：提交 W0095～W0100 的 18 個文件，沒有程式、測試、設定或影片
+- 工作區：feat/p09-delivery;parent=f0a27dc;提交編號以 Git 紀錄為準
+- 驗證：Ruff、format、Biome、Node 254 項與文件同步檢查通過；新增內容沒有機密、電子郵件或本機路徑。沒有程式變更，未重跑 pytest，最近一次完整通過為 W0098
+- 已知限制：合併到 `main` 前須執行完整品質關卡（LOCAL-01）
+- 人工決定：使用者授權提交與推送；未授權合併
+- 驗收依據：無，人工驗收未確認
+- 交接：Windows 實測前以 `git clone -b feat/p09-delivery` 取得這個分支。`datasets/demo_showcase` 與 `experiments/output/p09_macos` 不在版本控制內，只存在這台 Mac

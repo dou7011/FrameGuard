@@ -1,7 +1,7 @@
 # FrameGuard 完整計畫規格書
 
 <!-- project-pilot:begin -->
-> 專案同步：W0094（P07）｜當前：P09（待開始）
+> 專案同步：W0100（P09）｜當前：P09（進行中）
 
 ## 實作與驗收現況
 
@@ -15,17 +15,17 @@
 | [P06 本機任務 API、取消清理與 CT-001 契約](phases/P06.md) | 已完成 | 4/4 | 5/5 | 通過 W0035 | 通過 W0033 | 通過 W0033 |
 | [P07 前端預覽、結果並列與精確播放器](phases/P07.md) | 已完成 | 5/5 | 8/8 | 通過 W0038 | 通過 W0037 | 通過 W0037 |
 | [P08 小規模評估、門檻固定與比較報表](phases/P08.md) | 已完成 | 17/17 | 24/24 | 通過 W0093 | 通過 W0092 | 通過 W0092 |
-| [P09 跨平台整合、交付文件與展示準備](phases/P09.md) | 待開始 | 0/6 | 0/7 | 未確認 | 未執行 | 未執行 |
+| [P09 跨平台整合、交付文件與展示準備](phases/P09.md) | 進行中 | 2/6 | 0/7 | 未確認 | 未執行 | 未執行 |
 
-最新紀錄：[W0094](WORKLOG.md) 登記 CR-011，結果頁改版待重驗
+最新紀錄：[W0100](WORKLOG.md) 提交並推送文件變更
 
-- 影響階段：P07、P09
+- 影響階段：P09
 - 異動規則：無
 - 規則待辦：無
-- 變更與原因：使用者反映分析後影片與資料無法同時看到，講解時要來回捲動，因此結果頁改為左右兩欄。前端變更已提交為 7cc6a27、1fa807f；04212af 併入 `main` 的 P08 紀錄，沒有衝突，只有文件變更。P08 測試期間為避免共用紀錄衝突而延後登記，本次補上規格、階段、追溯與案件狀態。依階段順序，P08 簽收後不能重開 P07，因此重驗任務列在 P09
-- 驗證：`quality.py --project` 六項檢查通過：Python 556 項、Node 254 項、CT-001 提供端 26 項、Ruff、Ruff format、Biome；關卡開始時已追蹤的檔案沒有修改，執行期間與之後只改文件。合併前以無頭 Chrome 載入實際頁面與測試影片，分析結果直接餵給頁面，在 1280×640、1280×680、1440×900、2560×1300 不需捲動，標記、警告、焦點框與視窗按鍵符合預期，沒有主控台錯誤
-- 停在：尚未開始
-- 下一步：依核准結構補齊 README 三平台安裝、CPU／CUDA 權重準備、硬體需求、操作流程、資料生命週期、模型來源與授權、已知限制
+- 變更與原因：提交 W0095～W0100 的 18 個文件，沒有程式、測試、設定或影片
+- 驗證：Ruff、format、Biome、Node 254 項與文件同步檢查通過；新增內容沒有機密、電子郵件或本機路徑。沒有程式變更，未重跑 pytest，最近一次完整通過為 W0098
+- 停在：P09-T01、P09-T03 完成；P09-T02 的 macOS 部分完成，Windows 未執行；8 部繪製的展示影片已備妥。使用者要求做完這一步先停下
+- 下一步：使用者在 Windows 以 `git clone -b feat/p09-delivery` 取得新版後依 README 安裝，斷網完成一次分析、一次上傳途中取消與 Ctrl+C 停止，回報結果
 - 阻塞：無
 
 ## 變更、決策與改善紀錄
@@ -109,7 +109,7 @@
 
 ### 現況
 
-P01～P08 已完成並經人工驗收：環境檢查、雙光流、影片讀取、測試資料產生器、單片分析、本機任務 API、網頁介面與評估工具都可使用。P08 的評估器、調參與比較報表已實作並通過自動測試，第一輪調參與測試已完成（W0082、W0085），第二輪的分組工具、資料集、調參、測試與新舊凍結規則的比較已完成（W0086、W0088～W0091），P08 已驗收通過（W0093）。結果頁已依 CR-011 改為影片與資料同屏，自動檢查通過，正式版 Chrome、Edge 尚待重驗（W0094）。P09 尚未開始。專案於 2026-12-21 從零建立，當時沒有任何程式或測試。
+P01～P08 已完成並經人工驗收：環境檢查、雙光流、影片讀取、測試資料產生器、單片分析、本機任務 API、網頁介面與評估工具都可使用。P08 的評估器、調參與比較報表已實作並通過自動測試，第一輪調參與測試已完成（W0082、W0085），第二輪的分組工具、資料集、調參、測試與新舊凍結規則的比較已完成（W0086、W0088～W0091），P08 已驗收通過（W0093）。結果頁已依 CR-011 改為影片與資料同屏，自動檢查通過，正式版 Chrome、Edge 尚待重驗（W0094）。P09 已於 2026-12-25 開工（W0095）。專案於 2026-12-21 從零建立，當時沒有任何程式或測試。
 
 ### 展示必備層（本規格 R01～R10、N01～N08）
 
@@ -217,7 +217,7 @@ YouTube 或遠端網址、攝影機錄製、帳號、資料庫、歷史紀錄、
 - 主流程：`python -m venv .venv` → 依平台安裝固定版本 PyTorch／TorchVision（CPU 或 CUDA，指令在 README）→ `python -m pip install -r requirements.txt` → `python -m scripts.prepare_model` → `python app.py`。README 依核准結構撰寫。環境檢查工具確認 FFmpeg／ffprobe。
 - 替代與失敗流程：缺 FFmpeg、缺權重時顯示繁中指令，不臨時下載；未實測的平台標「未實測」。
 - 可觀察結果：新環境依 README 一次準備後，斷網可開啟網頁並完成一次分析與一次取消。
-- 目前實作與證據：安裝流程、環境檢查與模型準備已實作（P01、P02），README 已有安裝與使用說明；模型準備會核對已存權重的 SHA-256，不符時停止並說明處理方式，PyTorch 無法載入時環境檢查以繁中說明（W0061）。新環境與跨平台實測待 P09。
+- 目前實作與證據：安裝流程、環境檢查與模型準備已實作（P01、P02），README 已有安裝與使用說明；模型準備會核對已存權重的 SHA-256，不符時停止並說明處理方式，PyTorch 無法載入時環境檢查以繁中說明（W0061）。README 已補齊安裝步驟、各平台實測狀態、硬體需求與已知限制；PyTorch 2.7.1 沒有 Intel Mac 安裝檔，macOS 只支援 Apple Silicon；FFmpeg、ffprobe 只供環境檢查與測試使用，分析使用 PyAV（W0096）。macOS 以 Python 3.11.18 依 README 全新安裝並封鎖外網實測通過；用 Homebrew 安裝時終端機可能找不到指令，README 已加入處理方式（W0098）。README 另有自製測試影片的步驟，供試用者核對偵測結果（W0099）。Windows 的斷網實測待 P09-T02。
 
 ## 4. 技術選型、系統架構與專案規則
 
@@ -331,7 +331,7 @@ Flask 程序（app.py：路由、同源檢查、no-store；request_handler.py：
 
 ### N06 效能量測（不承諾即時）
 
-單調時鐘分開量測前處理、模型載入、兩種光流與整體；CUDA 計時前後同步；`flow_pairs_per_second = (N−1)/flow_elapsed_s`、`analysis_fps = N/total_analysis_s`。在展示機實測後估算等待時間（120 秒 30 FPS 共 3,599 對）。
+單調時鐘分開量測前處理、模型載入、兩種光流與整體；CUDA 計時前後同步；`flow_pairs_per_second = (N−1)/flow_elapsed_s`、`analysis_fps = N/total_analysis_s`。在展示機實測後估算等待時間（120 秒 30 FPS 共 3,599 對）。M3 Pro 以 CPU 分析 1280×720、300 幀合成影片需 42.4 秒（RAFT 每秒 7.6 對、Farneback 每秒 170 對，記憶體最高約 0.7 GB），推估 120 秒影片約 8.5 分鐘；量測時為 Python 3.12.3（W0096）。
 
 ### N07 離線執行
 
@@ -352,6 +352,8 @@ Flask 程序（app.py：路由、同源檢查、no-store；request_handler.py：
 | Pillow 13.0.0（間接依賴） | CVE-2026-137940 | 不受影響：未使用 ImageMath；尚無修正版 |
 | pytest 8.4.2（僅開發） | CVE-2025-71176 | 不影響使用者：只在 UNIX 多人共用主機的暫存目錄有風險；修正需升級至 9，暫不升級 |
 
+2026-12-25 重跑三份稽核，漏洞項目與上表相同，沒有新增；PyTorch、TorchVision 的光流程式與自有程式仍未呼叫受影響的函式。以 Python 3.11 解析 Windows 與 macOS 的依賴，版本與 `THIRD_PARTY_NOTICES` 一致（W0096）。macOS 實際安裝後，執行依賴只有 filelock 不同：PyTorch 的安裝來源提供 4.6.1，清單原列 4.7.0；授權相同，清單已註明（W0098）。
+
 PyTorch 維持 2.7.1：升級可能改變光流數值與 CUDA 相容性，須重做驗證與調參。
 
 ## 8. 實作路線、依賴與追溯
@@ -362,8 +364,8 @@ PyTorch 維持 2.7.1：升級可能改變光流數值與 CUDA 相容性，須重
 | --- | --- | --- | --- | --- | --- |
 | R10 | [P01](phases/P01.md)；無 | P01-T01、P01-T02、P01-T03、P01-T04、P01-T06 建立骨架、依賴、環境檢查、Biome、README 骨架 | 目錄、`pyproject.toml`、`requirements*.txt`、`scripts/check_env.py`、`biome.json`、README、LICENSE | P01-AC01、P01-AC02 套件可匯入、缺 FFmpeg 有提示 | 自動測試通過 W0006，人工驗收通過 W0007 |
 | N08 | [P01](phases/P01.md)；無 | P01-T05 建立 `quality.json` 並執行關卡 | `docs/ai/quality.json` | P01-AC03、P01-AC04 關卡通過、格式錯誤會失敗且忽略規則正確 | 自動測試通過 W0006，人工驗收通過 W0007 |
-| R02 | [P02](phases/P02.md)；P01 | P02-T01、P02-T02、P02-T03 權重準備、雙光流、速度量測 | `scripts/prepare_model.py`、`detectors/flow.py`、`scripts/benchmark_flow.py` | P02-AC01、P02-AC02、P02-AC03、P02-AC04 離線推論、缺權重、位移正確、裝置回退 | 自動測試與人工驗收通過 W0011；真實 CUDA 未測 |
-| N01 | [P02](phases/P02.md)；P01 | P02-T02 裝置選擇與 CPU 回退 | `detectors/flow.py` | P02-AC01、P02-AC04 CPU 完成、CUDA 失敗回退 | 自動測試與人工驗收通過 W0011；CUDA 失敗以替身測試，真實 CUDA 未測 |
+| R02 | [P02](phases/P02.md)；P01 | P02-T01、P02-T02、P02-T03 權重準備、雙光流、速度量測 | `scripts/prepare_model.py`、`detectors/flow.py`、`scripts/benchmark_flow.py` | P02-AC01、P02-AC02、P02-AC03、P02-AC04 離線推論、缺權重、位移正確、裝置回退 | 自動測試與人工驗收通過 W0011；真實 CUDA 於 P08 兩輪評估使用（W0085、W0090） |
+| N01 | [P02](phases/P02.md)；P01 | P02-T02 裝置選擇與 CPU 回退 | `detectors/flow.py` | P02-AC01、P02-AC04 CPU 完成、CUDA 失敗回退 | 自動測試與人工驗收通過 W0011；CUDA 失敗以替身測試；真實 CUDA 於 P08 兩輪評估使用（W0085、W0090） |
 | R01 | [P03](phases/P03.md)；P01 | P03-T01、P03-T02、P03-T03 探測驗證、解碼時間軸、錯誤碼 | `detectors/video.py`、`detectors/errors.py` | P03-AC01、P03-AC02、P03-AC03 時間軸、拒絕條件、縮放 | 自動測試通過 W0013，人工驗收通過 W0014 |
 | R01 | [P04](phases/P04.md)；P03 | P04-T05 P03 審查修正 | `detectors/video.py`、`detectors/mp4.py`、`detectors/errors.py`、`detectors/limits.py` | P04-AC04、P04-AC05 轉封裝、剪尾、截斷、尺寸與錯誤原因 | 自動測試通過 W0020，人工驗收通過 W0023 |
 | R08 | [P04](phases/P04.md)；P03 | P04-T01、P04-T02、P04-T03、P04-T04 產生器、分組、重解碼驗證、幀號片；指定調參與測試來源由 P08 實作（CR-009，W0086，見 R09） | `experiments/generate_test.py`、`experiments/frame_clips.py` | P04-AC01、P04-AC02、P04-AC03 標註正確、可重現、答案隔離 | 自動測試通過 W0022（W0016、W0018 經審查退回），人工驗收通過 W0023 |
@@ -386,15 +388,15 @@ PyTorch 維持 2.7.1：升級可能改變光流數值與 CUDA 相容性，須重
 | R07 | [P08](phases/P08.md)；P07 | P08-T07、P08-T08、P08-T13 影格核對與播放位置、提示清除與曲線標記 | `static/js/player.js`、`static/js/app.js`、`static/js/charts.js` | P08-AC10、P08-AC11、P08-AC18 未核對不標相符、位置前進、已核對維持相符、跳轉與曲線標記正確 | 自動測試與內建 Chromium 驗證通過 W0053；P08-AC18 自動測試通過 W0061；正式版 Chrome、Edge 未測 |
 | R05 | [P08](phases/P08.md)；P06 | P08-T12、P08-T13 錯誤訊息、拒絕原因的日誌、前端解析拆檔 | `app.py`、`api_errors.py`、`structured_log.py`、`static/js/responses.js`、`static/js/validation.js`、`static/js/outcomes.js` | P08-AC17、P08-AC19 上限依實際設定、日誌有原因且不含路徑、契約案例相符 | 自動測試通過 W0061，CT-001 不變 |
 | R10 | [P08](phases/P08.md)；P02 | P08-T12 權重核對與環境檢查訊息 | `scripts/prepare_model.py`、`scripts/check_env.py` | P08-AC17、P08-AC19 權重不符時停止、相符時記錄版本、PyTorch 無法載入時說明 | 自動測試通過 W0061 |
-| R02 | [P08](phases/P08.md)；P02 | P08-T06、P08-T07、P08-T12 顯示卡載入失敗的 CPU 回退、量測工具改用正式影格、凍結期間不列刪幀 | `detectors/flow.py`、`detectors/analyzer.py`、`scripts/benchmark_flow.py` | P08-AC07、P08-AC12、P08-AC16 失敗時改用 CPU、量測影格與產品相同、凍結期間只註記 | 自動測試通過 W0049、W0053、W0061；真實 CUDA 未測 |
+| R02 | [P08](phases/P08.md)；P02 | P08-T06、P08-T07、P08-T12 顯示卡載入失敗的 CPU 回退、量測工具改用正式影格、凍結期間不列刪幀 | `detectors/flow.py`、`detectors/analyzer.py`、`scripts/benchmark_flow.py` | P08-AC07、P08-AC12、P08-AC16 失敗時改用 CPU、量測影格與產品相同、凍結期間只註記 | 自動測試通過 W0049、W0053、W0061；真實 CUDA 於 P08 兩輪評估使用（W0085、W0090） |
 | N06 | [P08](phases/P08.md)；P04、P05 | P08-T01、P08-T07 耗時與 FPS 統計、量測工具改用正式影格 | 評估報表 | P08-AC02、P08-AC03、P08-AC12 失敗耗時排除、分方法耗時 | P08-AC02 失敗耗時排除與分方法耗時自動測試通過 W0044；P08-AC12 自動測試通過 W0053；P08-AC03 以實際影片測試通過 W0085 |
-| R10 | [P09](phases/P09.md)；P08 | P09-T01、P09-T02、P09-T04 README、跨平台實測、展示準備 | README、展示錄影 | P09-AC01、P09-AC02 新環境離線分析、未實測標示 | 未測 |
+| R10 | [P09](phases/P09.md)；P08 | P09-T01、P09-T02、P09-T04 README、跨平台實測、展示準備 | README、展示錄影 | P09-AC01、P09-AC02 新環境離線分析、未實測標示 | README 與平台標示完成 W0096；macOS 新環境實測通過 W0098；Windows 新環境實測與展示準備未執行 |
 | N05 | [P09](phases/P09.md)；P07 | P09-T05 端到端回歸與繁中檢查 | 驗收紀錄 | P09-AC03、P09-AC04 全清單通過、錯誤訊息繁中 | 未測 |
 | R07 | [P09](phases/P09.md)；P07 | P09-T06 結果頁改版後重驗（CR-011） | `templates/index.html`、`static/css/style.css`、`static/js/app.js`、`static/js/results.js`、`static/js/charts.js`、`static/js/comparison.js`、`static/js/events.js`、`static/js/labels.js`、`static/js/dom.js`、`tests/manual/frontend_checklist.md` | P09-AC06、P09-AC07 同屏檢視、並排對照、缺少影格與無法核對的說明 | 自動檢查通過 W0094；正式版 Chrome、Edge 未測 |
 | N04 | [P09](phases/P09.md)；P07 | P09-T06 結果頁改版後的鍵盤操作（CR-011） | `templates/index.html`、`static/js/controls.js` | P09-AC06、P09-AC07 以鍵盤選取事件、視窗開著時按鍵不控制影片 | 自動檢查通過 W0094；正式版 Chrome、Edge 未測 |
-| N07 | [P09](phases/P09.md)；P02、P07 | P09-T02 斷網實測 | 驗收紀錄 | P09-AC01、P09-AC05 斷網分析、無外部請求 | 未測 |
+| N07 | [P09](phases/P09.md)；P02、P07 | P09-T02 斷網實測 | 驗收紀錄 | P09-AC01、P09-AC05 斷網分析、無外部請求 | macOS 通過 W0098；Windows 未測 |
 | N08 | [P08](phases/P08.md)；P01 | P08-T04 依賴漏洞處理與授權清單（CR-004） | `requirements*.txt`、`THIRD_PARTY_NOTICES` | P08-AC04、P08-AC05 授權清單與漏洞處理 | 自動驗證通過 W0047 |
-| N08 | [P09](phases/P09.md)；P01 | P09-T03、P09-T05 交付前複查漏洞與授權、關卡重跑 | `THIRD_PARTY_NOTICES`、稽核結果 | P09-AC02、P09-AC03 漏洞與授權處理、關卡全通過 | 未測 |
+| N08 | [P09](phases/P09.md)；P01 | P09-T03、P09-T05 交付前複查漏洞與授權、關卡重跑 | `THIRD_PARTY_NOTICES`、稽核結果 | P09-AC02、P09-AC03 漏洞與授權處理、關卡全通過 | 漏洞與授權複查完成 W0096；最終關卡未執行 |
 
 ## 9. 測試與整體驗收
 
@@ -414,7 +416,7 @@ PyTorch 維持 2.7.1：升級可能改變光流數值與 CUDA 相容性，須重
 | Python 格式 | `.` | `ruff format --check .` | 結束碼 0 |
 | JS 檢查 | `.` | Biome 固定版本 `check static/js tests/js` | 結束碼 0 |
 | 後端測試 | `.` | `python -m pytest` | 結束碼 0 |
-| CT-001 消費端 | `.` | `node --test tests/js/` | 結束碼 0 |
+| CT-001 消費端 | `.` | `node --test "tests/js/*.test.js"` | 結束碼 0 |
 | CT-001 提供端 | `.` | `python -m pytest tests/contracts` | 結束碼 0 |
 
 本機執行 `python3 docs/ai/quality.py`；未啟用 CI。交付前另執行 LOCAL-03。
@@ -478,10 +480,17 @@ P09 納入計畫書 §8.1 全部驗收清單：真實雙光流、錯誤訊息、
 | 問題 | 責任人 | 最晚決定 | 阻塞階段 |
 | --- | --- | --- | --- |
 | 組員分工內容、LICENSE 是否列出姓名 | 組長 | 交付前 | 不阻塞（影響簡報與 LICENSE） |
+| 展示影片採用程式繪製版（W0097），或依 D18 改用自錄影片 | 組長 | 展示前 | 不阻塞（影響 P09-T04 與公開的影片內容） |
 | E4 的 140 部完整評估，是否以 P08 兩輪評估視為已涵蓋 | 組長 | 交付前 | 不阻塞（影響簡報的說法） |
 
 ### 規格演進與實作證據
 
+- W0100：登記提交與推送的授權，規格正文不變。
+- W0099：更新 R10 現況，README 新增自製測試影片的步驟；只說明既有工具，需求、判定規則、門檻、驗收條件與 CT-001 不變。
+- W0098：更新 R10 現況、N08 的套件版本差異，以及第 8 章 R10、N07 的 macOS 證據；需求、判定規則、門檻、驗收條件與 CT-001 不變。
+- W0097：備妥 8 部程式繪製的展示影片，待決問題新增展示影片的選擇；需求、判定規則、門檻、驗收條件與 CT-001 不變。
+- W0096：完成 README 與依賴複查，更新 R10 現況、N06 的展示機量測、N08 的複查結果、第 8 章 R02、N01、R10、N08 的證據，並更正第 9 章消費端測試指令（目錄寫法在 Node 24 會失敗，`quality.json` 原本就正確）；需求、判定規則、門檻、驗收條件與 CT-001 不變。
+- W0095：P09 取得開工授權，第 1 章現況更新進度；需求、判定規則、門檻、驗收條件與 CT-001 不變。
 - W0094：登記 CR-011，修訂 R07 主流程的呈現方式與第 5 章畫面，N04 補上視窗的按鍵行為，第 1 章現況、第 4 章檔案與第 8 章 R07、N04 同步更新，新增 D22、P09-T06、P09-AC06、P09-AC07；依據為使用者選定的排法。P07-AC03 原條文與簽收保留，新的截圖條件寫在 P09-AC06。分析流程、判定規則、門檻、播放定位與 CT-001 不變。
 - W0093：P08 驗收通過，CR-004、CR-005、CR-006、CR-007、CR-008、CR-009、CR-010 結案；第 1 章現況、E4 與待決問題更新進度，需求、門檻、判定規則、指標與 CT-001 不變。
 - W0092：P08 送驗，第 1 章現況與待決問題更新進度，兩輪成績的檢視合併為一項；需求、門檻、判定規則、指標與 CT-001 不變。
