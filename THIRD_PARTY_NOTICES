@@ -56,7 +56,7 @@ x264 與 x265 採 GPL。本專案不重新散布這些安裝檔；日後若要�
 | blinker | 1.9.0 | MIT |
 | click | 8.5.1 | BSD-3-Clause |
 | colorama | 0.4.6 | BSD-3-Clause |
-| filelock | 4.7.0 | MIT |
+| filelock | 4.7.0（macOS 依 README 安裝為 4.6.1） | MIT |
 | fsspec | 2026.9.0 | BSD-3-Clause |
 | ImageIO | 2.39.0 | BSD-2-Clause |
 | itsdangerous | 2.2.0 | BSD-3-Clause |

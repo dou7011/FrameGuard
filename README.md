@@ -1,6 +1,6 @@
 # FrameGuard｜監視器影片刪幀與凍結偵測系統
 
-> 狀態：開發中。環境檢查、光流比較、影片讀取、測試資料產生器與單片分析已可由命令列使用；網頁可選檔、分析、取消與回看結果；批次評估可執行，尚未以實際影片驗收；標示「待確認」者在對應階段完成前不可使用。最新進度見 [STATUS.md](docs/ai/STATUS.md)。
+> 狀態：分析、網頁與批次評估都已完成，正在做跨平台實測與交付準備。最新進度見 [STATUS.md](docs/ai/STATUS.md)。
 
 ## 專案簡介
 
@@ -8,48 +8,114 @@ FrameGuard 是在本機執行的網頁工具，協助檢視者在固定鏡頭影
 
 ## 技術與環境需求
 
-- 作業系統：Windows、macOS、Linux（各平台實測狀態：待確認，P09 記錄）
-- Python 3.11、FFmpeg 與 ffprobe（需在 PATH）
-- 最低以 CPU 執行；有 NVIDIA CUDA 時 RAFT 自動使用 GPU。Apple Silicon 第一版使用 CPU。
-- 瀏覽器：桌面版 Chrome、Edge（驗收對象）
-- 開發另需 Node.js LTS（Biome 2.3.10 與契約測試），使用者執行不需要
-- 硬體需求：待確認（P09 依實測數據填入）
+- Python 3.11（其他版本未列入支援）
+- FFmpeg 與 ffprobe，需在 PATH。環境檢查與自動測試會用到；分析影片使用 PyAV 內附的函式庫。
+- 瀏覽器：桌面版 Chrome 或 Edge
+- 只用 CPU 就能執行；有 NVIDIA 顯示卡並安裝 CUDA 版 PyTorch 時，RAFT 會自動使用顯示卡。Apple Silicon 使用 CPU。
+- 開發另需 Node.js LTS（Biome 2.3.10 與契約測試），一般使用不需要
+
+### 各平台實測狀態
+
+| 環境 | 狀態 | 已確認的內容 |
+| --- | --- | --- |
+| Windows，CPU | 已實測（開發機） | Python 3.11 下的安裝、自動測試，以及網頁的分析與取消 |
+| Windows，NVIDIA CUDA | 已實測（RTX 5060 Ti 16 GB） | Python 3.11 下的自動測試與兩輪批次評估 |
+| macOS，Apple Silicon，CPU | 已實測（M3 Pro、macOS 26） | Python 3.11 下依本文件全新安裝、自動測試，以及封鎖外部網路後在 Chrome 分析與取消 |
+| Linux | 未實測 | 只確認固定版本的套件有提供 x86_64 安裝檔 |
+| macOS，Intel | 不支援 | PyTorch 2.7.1 沒有提供 Intel Mac 的安裝檔 |
+
+在全新環境安裝後斷網使用：macOS 已實測，Windows 未實測。macOS 以封鎖外部連線的方式測試，沒有關閉 Wi-Fi。
+
+### 硬體需求
+
+- 記憶體：分析 720p 影片時，程式約使用 0.7 GB（M3 Pro，CPU）。
+- 磁碟：CPU 版的虛擬環境約 1 GB，RAFT 權重約 4 MB。CUDA 版需要更多空間，未量測。
+
+分析時間大致與影格數成正比。分析前會把長邊縮到 320 像素，因此提高原始解析度的影響不大。
+
+| 環境 | 影片 | 分析時間 |
+| --- | --- | --- |
+| Apple M3 Pro，CPU | 1280×720、30 FPS、10 秒 | 42 秒 |
+| Apple M3 Pro，CPU | 30 FPS、120 秒（長度上限） | 約 9 分鐘（由上一列推估） |
+| Windows 開發機，CPU | 640×360、300 幀 | 約 3 分鐘 |
+| RTX 5060 Ti | 第二輪評估的 280 部影片 | 平均每秒 12 幀，300 幀約 25 秒 |
 
 ## 安裝與設定
 
-P01 建立的基礎流程如下：
+安裝與準備權重需要網路，完成後可以斷網使用。以下指令都在專案根目錄執行。
 
-```sh
-python -m venv .venv
-# Windows：
-.venv\Scripts\activate
-# macOS／Linux：
-source .venv/bin/activate
-python -m pip install -r requirements.txt
-python -m pip install -r requirements-dev.txt
-```
+1. 安裝 Python 3.11 與 FFmpeg。
 
-CPU 版固定版本（Windows、macOS、Linux）：
+   - Windows、macOS：Python 可用官方的 [3.11.9 安裝程式](https://www.python.org/downloads/release/python-3119/)。
+   - FFmpeg：從[官方下載頁](https://ffmpeg.org/download.html)取得並把執行檔所在資料夾加入 PATH；Debian／Ubuntu 可用 `sudo apt install ffmpeg`。
+   - macOS 也可以用 Homebrew 一次裝好兩者：`brew update` 後執行 `brew install python@3.11 ffmpeg`。之後若顯示找不到 `python3.11` 或 `ffmpeg`，在 Apple Silicon 執行以下指令，再重新開啟終端機：
 
-```sh
-python -m pip install torch==2.7.1 torchvision==0.22.1 --index-url https://download.pytorch.org/whl/cpu
-```
+     ```sh
+     echo 'eval "$(/opt/homebrew/bin/brew shellenv)"' >> ~/.zprofile
+     ```
 
-NVIDIA CUDA 版固定版本（CUDA 12.8，僅在 NVIDIA 顯示卡環境使用）：
+2. 取得程式：
 
-```sh
-python -m pip install torch==2.7.1+cu128 torchvision==0.22.1+cu128 --index-url https://download.pytorch.org/whl/cu128
-```
+   ```sh
+   git clone https://github.com/dou7011/FrameGuard.git
+   cd FrameGuard
+   ```
 
-環境檢查：
+3. 建立並啟用虛擬環境。
 
-```sh
-python -m scripts.check_env
-```
+   Windows（PowerShell）：
+
+   ```powershell
+   py -3.11 -m venv .venv
+   .venv\Scripts\activate
+   ```
+
+   macOS、Linux：
+
+   ```sh
+   python3.11 -m venv .venv
+   source .venv/bin/activate
+   ```
+
+   PowerShell 不允許執行啟用腳本時，可以不啟用，把後面指令的 `python` 都換成 `.venv\Scripts\python`。
+
+4. 安裝套件：
+
+   ```sh
+   python -m pip install -r requirements.txt
+   ```
+
+5. 安裝 PyTorch，兩種擇一。
+
+   CPU 版（Windows、macOS、Linux）：
+
+   ```sh
+   python -m pip install torch==2.7.1 torchvision==0.22.1 --index-url https://download.pytorch.org/whl/cpu
+   ```
+
+   CUDA 版（NVIDIA 顯示卡，驅動程式須支援 CUDA 12.8）：
+
+   ```sh
+   python -m pip install torch==2.7.1+cu128 torchvision==0.22.1+cu128 --index-url https://download.pytorch.org/whl/cu128
+   ```
+
+6. 下載並核對 RAFT 權重，CPU 與 CUDA 版相同：
+
+   ```sh
+   python -m scripts.prepare_model
+   ```
+
+   檔案存於使用者目錄的 `.cache/torch/hub/checkpoints`。分析時不會自動下載；缺少權重時，網頁會顯示這個指令。
+
+7. 檢查環境。應看到 Python 3.11 以及 FFmpeg、ffprobe 的版本；安裝 CUDA 版時，「CUDA 可用」應為「是」：
+
+   ```sh
+   python -m scripts.check_env
+   ```
 
 ## 啟動方式
 
-先執行一次 `python -m scripts.prepare_model` 準備 RAFT 權重，再執行：
+完成安裝後執行：
 
 ```sh
 python app.py
@@ -67,9 +133,55 @@ python app.py
 - 執行紀錄以單行 JSON 輸出到標準錯誤，含請求或任務代碼、結果與耗時（秒），時刻為 UTC；不含檔名、路徑、分析結果與完整任務 ID。
 - API 的路由、回應格式與錯誤碼見 [SPEC.md 第 5 章](docs/ai/SPEC.md)與 [CT-001](docs/ai/contracts/CT-001.json)。
 
-### 以命令列分析一部影片
+### 自己製作測試影片
 
-先執行一次 `python -m scripts.prepare_model` 準備 RAFT 權重，再執行：
+`generate_test` 可以把一部正常影片做成 7 個版本：正常、刪除 5／15／30 幀、凍結 15／30／60 幀，並記下修改的位置，方便試用時核對系統找得準不準。以下指令在專案根目錄、已啟用虛擬環境時執行。
+
+1. 準備一部 10～20 秒的影片。鏡頭要固定，畫面中持續有人或物體移動。
+
+2. 建立放影片的資料夾。
+
+   Windows（PowerShell）：
+
+   ```powershell
+   mkdir datasets\my_source
+   ```
+
+   macOS、Linux：
+
+   ```sh
+   mkdir -p datasets/my_source
+   ```
+
+3. 轉成系統支援的格式，`影片.MOV` 換成自己的檔案路徑。手機影片常是 MOV、HEVC 或變動幀率，不能直接使用。`-t 20` 表示只取前 20 秒：
+
+   ```sh
+   ffmpeg -i "影片.MOV" -t 20 -an -vf "scale=-2:720,fps=30,format=yuv420p" -c:v libx264 -crf 18 datasets/my_source/sample.mp4
+   ```
+
+4. 產生 7 個版本：
+
+   ```sh
+   python -m experiments.generate_test --input datasets/my_source --output datasets/my_test
+   ```
+
+5. 執行 `python app.py`，把 `datasets/my_test/videos` 裡的影片拖進網頁分析。檔名結尾是修改內容，例如 `normal` 是正常版、`deletion_30` 是刪除 30 幀、`freeze_30` 是凍結 30 幀。
+
+6. 開啟 `datasets/my_test/annotations.json`，找到同檔名的 `events`，和網頁結果比對。正常版沒有事件，所以是空的。
+
+   | 類型 | 欄位 | 意義 |
+   | --- | --- | --- |
+   | 刪幀 | `frame` | 刪除後接上的第一個影格。`frame` 為 75 時，網頁會顯示「第 74、75 幀之間」 |
+   | 凍結 | `start_frame` | 凍結的第一個影格 |
+   | 凍結 | `end_frame_exclusive` | 恢復正常的第一個影格 |
+   | 兩者 | `start_s`、`end_s` | 對應的秒數 |
+
+- 正式評估的標準是：刪幀位置相差 3 幀以內、凍結區間的交集達聯集的一半以上，才算找到。
+- 修改位置由程式挑選，每個版本只改一處。想換位置時，在第 4 步加上 `--seed 7` 之類的數字，並指定新的輸出資料夾。
+- 系統不保證每次都能找到。刪除的影格少或畫面動作小時，刪幀較容易漏掉，實拍影片的成績見[測試結果](docs/evaluation-results.md)。
+- `datasets` 資料夾不進版本控制。其他選項與限制見[產生測試資料](#產生測試資料)。
+
+### 以命令列分析一部影片
 
 ```sh
 python -m detectors.analyzer 影片.mp4
@@ -91,7 +203,7 @@ python -m pytest tests/api tests/contracts
 ruff check .
 ruff format --check .
 npx --yes @biomejs/biome@2.3.10 check static/js tests/js
-node --test tests/js/
+node --test "tests/js/*.test.js"
 python3 docs/ai/quality.py
 ```
 
@@ -162,7 +274,8 @@ RAFT Small 使用 TorchVision 官方 `Raft_Small_Weights.DEFAULT`，安裝階段
 - 掉幀、正常剪輯、光線改變、鏡頭晃動、自然靜止與重新壓縮都可能影響結果，事件須人工回看確認。
 - 瀏覽器無法確認畫面就是指定影格時會明示，不會標成相符。起始時間不為零的影片，最後幾幀可能無法定位。
 - 分析中重新整理頁面後，伺服器需要短暫時間清理，立刻再分析可能顯示忙碌。
-- 所有參數待驗證，沒有實測前不提供準確率或處理時間。
+- 偵測結果會有誤報與漏判。以 40 部公開影片人工刪幀、凍結後的第二輪測試，刪幀的 F1 為 RAFT Small＋SSIM 0.466、Farneback＋SSIM 0.205，凍結為 1.000；刪除的影格越少越難找到，燈光突然變化容易誤報。這些影片不能代表實際監視器的故障，引用前請先看[測試結果與限制](docs/evaluation-results.md)。
+- 只用 CPU 時分析較久，見[硬體需求](#硬體需求)。
 
 ## 相關文件
 
