@@ -199,11 +199,4 @@ P09 要等 P08 驗收通過、再由你授權才能開工。以下只是備料�
 - [ ] 留一台沒裝過本專案的 Windows 電腦，或可用的乾淨環境，供安裝實測。
 - [ ] 在 MacBook Pro M3 Pro（展示機，只用 CPU）先確認能安裝 Python 3.11 與 FFmpeg，並用一部短片量出分析要等多久。
 - [x] Linux 不實測，README 會標示「未實測」。
-- [ ] 自己錄 2 部展示影片，每部 15～30 秒、固定鏡頭、H.264、MP4、固定 30 FPS：一部有人或物品移動，一部是空景或燈光變化。影片會公開，避免拍到路人的臉或車牌。
-- [ ] 放進 `datasets\demo_original`，不要和評估影片混在一起，再產生各版本：
-
-```powershell
-.venv\Scripts\python -m experiments.generate_test --input datasets\demo_original --output datasets\demo --seed 42
-```
-
-- [ ] 公開的 Google 雲端資料夾放 `datasets\demo\videos` 裡的正常、刪幀、凍結版本，以及 `annotations.json`（答案）。正常版用產生的檔案，不用手機原檔，各版本的編碼才一致。
+- 自錄展示影片與公開的雲端資料夾已不需要：展示改用已下載的素材影片，只放在小組的雲端資料夾（SPEC 的 D24、D25）。檔案與流程見[展示手冊](../../datasets/demo_showcase/README.md)。
