@@ -280,6 +280,7 @@ RAFT Small 使用 TorchVision 官方 `Raft_Small_Weights.DEFAULT`，安裝階段
 
 ## 相關文件
 
+- CPU 與 CUDA 的速度比較：[docs/speed-comparison.md](docs/speed-comparison.md)
 - 規劃與進度：[docs/ai/STATUS.md](docs/ai/STATUS.md)、[docs/ai/SPEC.md](docs/ai/SPEC.md)
 - AI 工作約定：[AGENTS.md](AGENTS.md)
 - 原始計畫書：`整合後 計畫書.md`
