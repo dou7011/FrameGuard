@@ -6,6 +6,7 @@ import {
 	CANCEL_CHECK_LIMIT,
 	SessionOutcome,
 	SessionStage,
+	UPLOAD_LIMIT_S,
 } from "../../static/js/session.js";
 import { settle } from "./dom_double.js";
 
@@ -360,4 +361,84 @@ test("分析失敗後無法確認清理時一併回報", async () => {
 		...failure,
 		isCleanupConfirmed: false,
 	});
+});
+
+test("上傳停住超過上限時停止傳送、確認清理並回報", async (context) => {
+	context.mock.timers.enable({ apis: ["setTimeout"] });
+	const api = makeApi({ analyze: untilAborted });
+	const { session, updates } = makeSession(api);
+	const running = session.run(FILE);
+	await settle();
+
+	context.mock.timers.tick(UPLOAD_LIMIT_S * 1000 - 1);
+	await settle();
+	assert.equal(api.count("cancel"), 0);
+	context.mock.timers.tick(1);
+
+	assert.deepEqual(await running, {
+		type: SessionOutcome.STALLED,
+		isCleanupConfirmed: true,
+	});
+	assert.equal(updates.at(-1).stage, "cleaning");
+	assert.equal(api.count("cancel"), 1);
+});
+
+test("收到進度後不再限制時間", async (context) => {
+	context.mock.timers.enable({ apis: ["setTimeout"] });
+	const stream = deferred();
+	const api = makeApi({
+		analyze: (options) => {
+			options.onProgress(PROGRESS);
+			return Promise.race([stream.promise, untilAborted(options)]);
+		},
+	});
+	const { session } = makeSession(api);
+	const running = session.run(FILE);
+	await settle();
+
+	context.mock.timers.tick(UPLOAD_LIMIT_S * 1000);
+	stream.resolve(RESULT);
+
+	assert.deepEqual(await running, RESULT);
+	assert.equal(api.count("cancel"), 0);
+});
+
+test("上傳中離開頁面後不再計時", async (context) => {
+	context.mock.timers.enable({ apis: ["setTimeout"] });
+	let transfer;
+	const api = makeApi({
+		analyze: ({ signal }) => {
+			transfer = signal;
+			return new Promise(() => {});
+		},
+	});
+	const { session } = makeSession(api);
+	session.run(FILE);
+	await settle();
+
+	session.abandon();
+	context.mock.timers.tick(UPLOAD_LIMIT_S * 1000);
+
+	assert.equal(transfer.aborted, false);
+});
+
+test("上傳中取消後即使超過上限仍回報已取消", async (context) => {
+	context.mock.timers.enable({ apis: ["setTimeout"] });
+	const cleanup = deferred();
+	const api = makeApi({ analyze: untilAborted });
+	const { cancelJob } = api;
+	api.cancelJob = async (...parameters) => {
+		await cleanup.promise;
+		return cancelJob(...parameters);
+	};
+	const { session } = makeSession(api);
+	const running = session.run(FILE);
+	await settle();
+
+	session.cancel();
+	context.mock.timers.tick(UPLOAD_LIMIT_S * 1000);
+	cleanup.resolve();
+
+	assert.deepEqual(await running, { type: SessionOutcome.CANCELLED });
+	assert.equal(api.count("cancel"), 1);
 });

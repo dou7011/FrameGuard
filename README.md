@@ -129,7 +129,7 @@ python app.py
 4. 播放器支援 0.25×、0.5×、1× 與逐幀；空白鍵播放／暫停，← → 上一幀／下一幀。影格編號從 0 起算。
 
 - 只接受本機連線，一次只分析一部影片；連接埠固定為 8765（`config.py` 的 `SERVER_PORT`），已被使用時會顯示原因並結束。
-- 上傳上限、取消與斷線的時限集中在 `config.py` 的 `JobConfig`。
+- 上傳上限、取消與斷線的時限集中在 `config.py` 的 `JobConfig`。上傳超過 45 秒仍未完成時，頁面會停止並說明原因，時限為 `static/js/session.js` 的 `UPLOAD_LIMIT_S`。
 - 執行紀錄以單行 JSON 輸出到標準錯誤，含請求或任務代碼、結果與耗時（秒），時刻為 UTC；不含檔名、路徑、分析結果與完整任務 ID。
 - API 的路由、回應格式與錯誤碼見 [SPEC.md 第 5 章](docs/ai/SPEC.md)與 [CT-001](docs/ai/contracts/CT-001.json)。
 

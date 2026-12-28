@@ -312,6 +312,8 @@ export function installPage({ createVideo }) {
 	return page;
 }
 
+const { setTimeout: scheduleForReal } = globalThis;
+
 export function settle() {
-	return new Promise((resolve) => setTimeout(resolve, 0));
+	return new Promise((resolve) => scheduleForReal(resolve, 0));
 }

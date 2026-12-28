@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { UPLOAD_LIMIT_S } from "../../static/js/session.js";
 import { REPLAY_MARGIN_S } from "../../static/js/timeline.js";
 import { findCase } from "./contract.js";
 import {
@@ -244,6 +245,34 @@ for (const [name, finish, message] of [
 		assert.equal(byId("start").isShown, true);
 	});
 }
+
+test("上傳停住時不會一直停在上傳中而是說明原因並可重新分析", async (context) => {
+	const { server, byId, open, start } = await openPage(context);
+	const { fetch } = globalThis;
+	context.mock.method(globalThis, "fetch", (url, options) =>
+		url.endsWith("/analyze")
+			? new Promise((_, reject) => {
+					options.signal.addEventListener("abort", () =>
+						reject(options.signal.reason),
+					);
+				})
+			: fetch(url, options),
+	);
+	context.mock.timers.enable({ apis: ["setTimeout"] });
+	await open(makeFile("a.mp4"));
+	await start();
+	assert.equal(byId("stage").textContent, "上傳中");
+
+	context.mock.timers.tick(UPLOAD_LIMIT_S * 1000);
+	await settle();
+
+	const text = byId("alert").textContent;
+	assert.match(text, /分析未完成/);
+	assert.match(text, /上傳停住/);
+	assert.doesNotMatch(text, /已取消分析|無法確認/);
+	assert.equal(byId("start").isShown, true);
+	assert.equal(server.count("DELETE"), 1);
+});
 
 test("失敗後無法確認清理時一併告知", async (context) => {
 	const { server, byId, open, start } = await openPage(context);

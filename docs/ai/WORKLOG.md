@@ -2221,3 +2221,22 @@
 - 人工決定：使用者同意更正 HC-001 列出的過期文件，並授權提交、推送 W0118～W0120；合併到 main 未授權
 - 驗收依據：無，人工驗收未確認
 - 交接：等待使用者在展示用的 Mac 試跑。W0118～W0120 隨本次提交推送到 `feat/p09-delivery`
+
+## W0121 P09 修正 3 個小問題並重跑交付檢查
+
+- 時間與工作者：2026-12-28T14:22+08:00，Claude Code（P09 實作）
+- 開工確認：沿用 W0095 的開工授權；使用者要求先推送現有文件，再修正這 3 個問題，並完整重跑測試到交付檢查
+- 任務與狀態：新增並完成 P09-T07，P09-AC08、P09-AC09 有證據；P09 的任務全部完成，由進行中改為待驗收
+- 規格確認：V1 沿用，需求與既有驗收條件不變；P09-T07 只修正實作
+- 影響階段：P09
+- 異動規則：無
+- 規則待辦：無
+- 管理項目：HC-001、CR-002、CR-011
+- 變更與原因：（1）`static/js/charts.js`：三張曲線原本同時可見時建立，互相擠壓，先以 60 像素高畫在 93 像素的外框內；改為逐張單獨顯示再建立。（2）`static/js/session.js`、`static/js/app.js`：上傳停住時，瀏覽器收不到伺服器 15 秒後的回應，頁面不會結束；改為 45 秒沒有進度就停止傳送、確認清理並說明原因，離開頁面時取消計時。（3）`scripts/check_env.py`：只看能否執行，改為核對版本資訊開頭的程式名稱。測試先加入並確認失敗；`tests/js/dom_double.js` 的等待改用真實計時器，讓測試可以模擬時間
+- 工作區：feat/p09-delivery;head=83be7da;working_tree=modified;python=3.11.9;torch=2.7.1+cu128;gpu=RTX5060Ti
+- 關卡結果：{"baseline":"feat/p09-delivery;head=83be7da;working_tree=modified;python=3.11.9;torch=2.7.1+cu128;gpu=RTX5060Ti","config":"5cc30d55621e731259acb4350f23d6cc26123e6db6f3f3d4550de645df0fb434","contracts":["CT-001"],"checks":[{"name":"Ruff lint","cwd":".","argv":["ruff","check","."],"exitCode":0},{"name":"Ruff format","cwd":".","argv":["ruff","format","--check","."],"exitCode":0},{"name":"Biome","cwd":".","argv":["npx","--yes","@biomejs/biome@2.3.10","check","static/js","tests/js"],"exitCode":0},{"name":"pytest","cwd":".","argv":["python","-m","pytest"],"exitCode":0},{"name":"CT-001 消費端","cwd":".","argv":["node","--test","tests/js/*.test.js"],"exitCode":0},{"name":"CT-001 提供端","cwd":".","argv":["python","-m","pytest","tests/contracts"],"exitCode":0}],"time":"2026-12-28T06:20:10.930443+00:00"}
+- 驗證：六項品質關卡通過：pytest 559 項、Node 260 項、CT-001 提供端 26 項、Ruff、Ruff format、Biome。曲線：Chrome、Edge 各 2 部案例，修正前每部有 2 個影格尺寸不符，修正後 0 個，切換曲線正常。上傳停住（Chrome、Edge）：伺服器 15 秒清除影片，頁面 45 秒顯示原因並可重新分析，中途按取消仍顯示已取消；199 MiB 的影片約 0.9 秒傳完，沒有被停止。環境檢查：正常環境結束碼 0，把 `ffmpeg` 放成 `ffprobe` 時結束碼 1 並列出路徑。端到端回歸：27 個錯誤碼與顯示卡失敗改用 CPU 等 31 項、正式版 Chrome 與 Edge 視窗的人工腳本各 91 項、連線切斷與格式錯誤 9 項、純 CPU 與兩種方法不一致 4 項全部通過，伺服器正常結束後沒有殘留資料夾；刻意強制關閉的那一項只留下沒有影片的空資料夾，由下次啟動清除。三份 `pip-audit` 共 11 項，與第 7 章已處理的項目相同；`pip check` 正常
+- 已知限制：瀏覽器由程式操作，不是人工驗收。上傳停住以代理模擬。上傳時限為固定 45 秒，200 MiB 約需每秒 4.4 MiB 以上，本機連線遠高於此。平台安裝沿用 W0098、W0102，macOS 沒有用修正後的程式重跑
+- 人工決定：使用者看過結果後授權提交並推送 W0121 的變更；合併到 main 未授權
+- 驗收依據：P09-AC01～P09-AC09 都有證據；人工驗收未確認
+- 交接：W0121 的變更隨本次提交推送到 `feat/p09-delivery`。逐項結果與截圖在 `experiments/output/p09_t07`，不進版本控制。等待使用者在展示用的 Mac 試跑並回覆驗收結果

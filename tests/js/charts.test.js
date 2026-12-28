@@ -26,9 +26,19 @@ const DATA = {
 };
 const NO_MARKS = { deletions: [], freezes: [], undetermined: [] };
 
-function openCharts({ onSelectTime = () => {}, marks = NO_MARKS } = {}) {
+function openCharts({
+	onSelectTime = () => {},
+	marks = NO_MARKS,
+	onCreate = () => {},
+} = {}) {
 	const page = installPage({ createVideo: () => new VideoDouble() });
 	const container = page.getElementById("charts-body");
+	globalThis.Chart = class extends ChartDouble {
+		constructor(canvas, config) {
+			super(canvas, config);
+			onCreate(canvas, container);
+		}
+	};
 	const charts = new SignalCharts({
 		container,
 		data: DATA,
@@ -122,6 +132,21 @@ test("一次只顯示一張曲線並可用按鈕切換", () => {
 		tabs.map((tab) => tab.getAttribute("aria-pressed")),
 		["false", "false", "true"],
 	);
+});
+
+test("建立每張曲線時只顯示該張以免互相擠壓而量錯寬度", () => {
+	const shown = [];
+
+	openCharts({
+		onCreate: (_, parent) =>
+			shown.push(parent.findAll("figure").map(({ hidden }) => !hidden)),
+	});
+
+	assert.deepEqual(shown, [
+		[true, false, false],
+		[false, true, false],
+		[false, false, true],
+	]);
 });
 
 test("曲線末端對齊播放位置的最後一幀", () => {

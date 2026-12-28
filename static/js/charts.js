@@ -307,9 +307,9 @@ export class SignalCharts {
 			),
 			...views.map(({ figure }) => figure),
 		);
-		this.#charts = views.map(({ canvas, playhead, datasets }) => ({
-			playhead,
-			chart: new globalThis.Chart(canvas, {
+		this.#charts = views.map(({ figure, canvas, playhead, datasets }) => {
+			showView(figure);
+			const chart = new globalThis.Chart(canvas, {
 				type: "line",
 				data: { datasets },
 				options: createOptions({ timeline, colors, onSelectTime }),
@@ -317,11 +317,12 @@ export class SignalCharts {
 					createMarkers(marks, colors),
 					{
 						id: "playhead",
-						afterDraw: (chart) => this.#placePlayhead(chart, playhead),
+						afterDraw: (drawn) => this.#placePlayhead(drawn, playhead),
 					},
 				],
-			}),
-		}));
+			});
+			return { playhead, chart };
+		});
 		showView(views[0].figure);
 	}
 

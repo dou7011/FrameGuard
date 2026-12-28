@@ -2,6 +2,7 @@ import { Stage } from "./contract.js";
 import { ClientErrorCode, OutcomeType } from "./outcomes.js";
 
 export const CANCEL_CHECK_LIMIT = 20;
+export const UPLOAD_LIMIT_S = 45;
 const CANCEL_CHECK_INTERVAL_S = 1;
 const CONNECTION_FAILURE_LIMIT = 3;
 const JOB_NOT_FOUND = "JOB_NOT_FOUND";
@@ -18,6 +19,7 @@ export const SessionOutcome = Object.freeze({
 	ERROR: OutcomeType.ERROR,
 	UNCONFIRMED: "unconfirmed",
 	INTERRUPTED: "interrupted",
+	STALLED: "stalled",
 });
 
 function waitSeconds(seconds) {
@@ -43,6 +45,8 @@ export class AnalysisSession {
 	#transfer = new AbortController();
 	#jobId = null;
 	#isUploading = false;
+	#uploadTimer;
+	#isStalled = false;
 	#isCancelling = false;
 	#confirmation = null;
 
@@ -71,10 +75,15 @@ export class AnalysisSession {
 
 		this.#isUploading = true;
 		this.#onUpdate({ stage: SessionStage.UPLOADING, device });
+		this.#uploadTimer = setTimeout(
+			() => this.#stopStalledUpload(),
+			UPLOAD_LIMIT_S * 1000,
+		);
 		const outcome = await this.#api.analyzeVideo(jobId, file, {
 			signal: this.#transfer.signal,
 			onProgress: (progress) => this.#reportProgress(progress),
 		});
+		this.#finishUpload();
 		if (this.#confirmation) {
 			return this.#confirmation;
 		}
@@ -82,7 +91,11 @@ export class AnalysisSession {
 			return outcome;
 		}
 		if (outcome.type === OutcomeType.CANCELLED) {
-			return this.#withCleanup({ type: SessionOutcome.INTERRUPTED });
+			return this.#withCleanup({
+				type: this.#isStalled
+					? SessionOutcome.STALLED
+					: SessionOutcome.INTERRUPTED,
+			});
 		}
 		return isClientFailure(outcome) ? this.#withCleanup(outcome) : outcome;
 	}
@@ -104,6 +117,7 @@ export class AnalysisSession {
 
 	abandon() {
 		this.#isCancelling = true;
+		this.#finishUpload();
 		if (this.#jobId !== null) {
 			this.#api
 				.cancelJob(this.#jobId, { isLeaving: true })
@@ -111,8 +125,18 @@ export class AnalysisSession {
 		}
 	}
 
-	#reportProgress(progress) {
+	#stopStalledUpload() {
+		this.#isStalled = true;
+		this.#transfer.abort();
+	}
+
+	#finishUpload() {
 		this.#isUploading = false;
+		clearTimeout(this.#uploadTimer);
+	}
+
+	#reportProgress(progress) {
+		this.#finishUpload();
 		if (!this.#isCancelling) {
 			this.#onUpdate(progress);
 		}

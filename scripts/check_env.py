@@ -22,6 +22,8 @@ def inspect_tool_version(tool: str) -> tuple[str, bool]:
     first_line = output.strip().splitlines()[0] if output.strip() else "版本資訊不可用"
     if result.returncode != 0:
         return f"{tool}: 無法執行（{first_line}；退出碼 {result.returncode}）", False
+    if not first_line.startswith(f"{tool} version "):
+        return f"{tool}: 找到的程式不是 {tool}（{executable}：{first_line}）", False
     return f"{tool}: {first_line}", True
 
 

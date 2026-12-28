@@ -240,11 +240,15 @@ function showReport(data) {
 	}
 }
 
+const FAILURE_REASONS = Object.freeze({
+	[SessionOutcome.INTERRUPTED]:
+		"FrameGuard 中止了這次分析，沒有產生結果。請確認程式仍在執行後重新分析。",
+	[SessionOutcome.STALLED]:
+		"影片上傳停住，沒有產生結果。請重新分析；若仍停住，請重新啟動 FrameGuard。",
+});
+
 function describeFailure({ type, message, isCleanupConfirmed = true }) {
-	const reason =
-		type === SessionOutcome.INTERRUPTED
-			? "FrameGuard 中止了這次分析，沒有產生結果。請確認程式仍在執行後重新分析。"
-			: message;
+	const reason = FAILURE_REASONS[type] ?? message;
 	return isCleanupConfirmed ? reason : `${reason}${CLEANUP_UNCONFIRMED_TEXT}`;
 }
 

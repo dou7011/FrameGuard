@@ -40,6 +40,30 @@ def test_main_reports_unusable_ffmpeg_and_returns_nonzero(
     assert "ffprobe: 無法執行" in output
 
 
+@pytest.mark.parametrize(
+    ("first_line", "is_available"),
+    [
+        ("ffprobe version 9.1 Copyright (c) 2007-2026 the FFmpeg developers", True),
+        ("ffmpeg version 9.1 Copyright (c) 2000-2026 the FFmpeg developers", False),
+        ("", False),
+    ],
+)
+def test_ffprobe_is_available_only_when_it_identifies_itself(
+    monkeypatch: pytest.MonkeyPatch, first_line: str, is_available: bool
+) -> None:
+    monkeypatch.setattr(check_env.shutil, "which", lambda name: f"/tools/{name}")
+    monkeypatch.setattr(
+        check_env.subprocess,
+        "run",
+        lambda *args, **kwargs: subprocess.CompletedProcess(args[0], 0, first_line, ""),
+    )
+
+    output, available = check_env.inspect_tool_version("ffprobe")
+
+    assert available is is_available
+    assert ("不是 ffprobe" in output) is not is_available
+
+
 def test_main_explains_a_pytorch_that_cannot_be_loaded(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
