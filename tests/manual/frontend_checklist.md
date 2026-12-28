@@ -19,7 +19,7 @@
 | E | 無法播放的檔案 | 把任一文字檔改名為 `broken.mp4` |
 | F | 至少有兩個事件的影片，120 秒以內 | 把同一來源的 `freeze_30` 與 `freeze_60` 版本接成一部：在 `datasets\two.txt` 寫兩行 `file '影片路徑'`（路徑以該文字檔所在位置為準），執行 `ffmpeg -f concat -safe 0 -i datasets\two.txt -c copy datasets\two_events.mp4` |
 
-CPU 分析 10 秒、30 FPS 的影片可能需要數分鐘，等待時間依電腦而異。結束後在伺服器視窗按 Ctrl+C 停止。
+CPU 分析 10 秒、30 FPS 的影片約需 1 分鐘，依電腦而異，實測見 [README 的硬體需求](../../README.md#硬體需求)。結束後在伺服器視窗按 Ctrl+C 停止。
 
 ## 1. 選檔與預覽（AC01、AC07）
 

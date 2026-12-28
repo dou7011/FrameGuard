@@ -48,6 +48,7 @@ FrameGuard 是在本機執行的網頁工具，協助檢視者在固定鏡頭影
 
    - Windows、macOS：Python 可用官方的 [3.11.9 安裝程式](https://www.python.org/downloads/release/python-3119/)。
    - FFmpeg：從[官方下載頁](https://ffmpeg.org/download.html)取得並把執行檔所在資料夾加入 PATH；Debian／Ubuntu 可用 `sudo apt install ffmpeg`。
+   - Windows 另需 [Visual C++ 執行階段](https://aka.ms/vs/17/release/vc_redist.x64.exe)（x64），多數電腦已經有；缺少時 PyTorch 無法載入。
    - macOS 也可以用 Homebrew 一次裝好兩者：`brew update` 後執行 `brew install python@3.11 ffmpeg`。之後若顯示找不到 `python3.11` 或 `ffmpeg`，在 Apple Silicon 執行以下指令，再重新開啟終端機：
 
      ```sh
@@ -99,19 +100,19 @@ FrameGuard 是在本機執行的網頁工具，協助檢視者在固定鏡頭影
    python -m pip install torch==2.7.1+cu128 torchvision==0.22.1+cu128 --index-url https://download.pytorch.org/whl/cu128
    ```
 
-6. 下載並核對 RAFT 權重，CPU 與 CUDA 版相同：
+6. 檢查環境。應看到 Python 3.11 以及 FFmpeg、ffprobe 的版本；安裝 CUDA 版時，「CUDA 可用」應為「是」：
+
+   ```sh
+   python -m scripts.check_env
+   ```
+
+7. 下載並核對 RAFT 權重，CPU 與 CUDA 版相同：
 
    ```sh
    python -m scripts.prepare_model
    ```
 
    檔案存於使用者目錄的 `.cache/torch/hub/checkpoints`。分析時不會自動下載；缺少權重時，網頁會顯示這個指令。
-
-7. 檢查環境。應看到 Python 3.11 以及 FFmpeg、ffprobe 的版本；安裝 CUDA 版時，「CUDA 可用」應為「是」：
-
-   ```sh
-   python -m scripts.check_env
-   ```
 
 ## 啟動方式
 
@@ -246,11 +247,13 @@ RAFT Small 使用 TorchVision 官方 `Raft_Small_Weights.DEFAULT`，安裝階段
 ## 已知限制
 
 - 第一版只支援 MP4／H.264、固定幀率、長度 ≤ 120 秒、≤ 200 MiB；長邊縮到 320 像素後，短邊不足 7 像素的狹長影片會被拒絕。
+- 部分高幀率影片（例如 240 FPS）的時間刻度較粗，即使是固定幀率也可能被當成變動幀率而拒絕；可先用 `ffmpeg -i 輸入.mp4 -r 30 輸出.mp4` 轉成 30 FPS。
 - 凍結離影片開頭或結尾不到 15 幀時，附近的一般移動可能被多報為疑似刪幀。
 - 影片壓縮可能讓凍結期間的某一幀略有變化，程式會把只隔 1 組影格的兩段合併；因此兩段很接近的靜止，若中間只有極小變化，也會列為同一次凍結。
 - 分段式 MP4 若沒有結尾索引（`mfra`），無法確認是否完整，會被拒絕；確認檔案完整後可用 `ffmpeg -i 輸入.mp4 -c copy 輸出.mp4` 轉成一般 MP4。
 - 掉幀、正常剪輯、光線改變、鏡頭晃動、自然靜止與重新壓縮都可能影響結果，事件須人工回看確認。
 - 瀏覽器無法確認畫面就是指定影格時會明示，不會標成相符。起始時間不為零的影片，最後幾幀可能無法定位。
+- 分析途中電腦進入睡眠會被當成斷線，該次分析會中止並清除暫存影片。分析長影片前請先關閉自動睡眠。
 - 分析中重新整理頁面後，伺服器需要短暫時間清理，立刻再分析可能顯示忙碌。
 - 偵測結果會有誤報與漏判。以 40 部公開影片人工刪幀、凍結後的第二輪測試，刪幀的 F1 為 RAFT Small＋SSIM 0.466、Farneback＋SSIM 0.205，凍結為 1.000；刪除的影格越少越難找到，燈光突然變化容易誤報。這些影片不能代表實際監視器的故障，引用前請先看[測試結果與限制](docs/evaluation-results.md)。
 - 只用 CPU 時分析較久，見[硬體需求](#硬體需求)。

@@ -25,8 +25,12 @@ ruff check .
 ruff format --check .
 npx --yes @biomejs/biome@2.3.10 check static/js tests/js
 node --test "tests/js/*.test.js"
-python3 docs/ai/quality.py
+python docs/ai/quality.py
 ```
+
+最後一行是品質關卡，會依序執行上面的檢查與文件核對。
+
+RAFT 權重的雜湊只在執行 `python -m scripts.prepare_model` 時核對，分析時不重複核對。懷疑權重檔損壞時，重新執行這個指令。
 
 2026-12-24 以前在 Windows 取得的專案，更新後若 Biome 回報格式錯誤，是前端檔案還保留 CRLF 換行。重新 `git clone` 到另一個資料夾即可，舊資料夾的影片與未提交的變更不會受影響。
 
