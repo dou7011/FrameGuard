@@ -18,18 +18,18 @@ FrameGuard 是在本機執行的網頁工具，協助檢視者在固定鏡頭影
 
 | 環境 | 狀態 | 已確認的內容 |
 | --- | --- | --- |
-| Windows，CPU | 已實測（開發機） | Python 3.11 下的安裝、自動測試，以及網頁的分析與取消 |
+| Windows，CPU | 已實測（Windows 11） | Python 3.11 下依本文件全新安裝、自動測試，以及封鎖外部網路後在 Chrome 分析與取消 |
 | Windows，NVIDIA CUDA | 已實測（RTX 5060 Ti 16 GB） | Python 3.11 下的自動測試與兩輪批次評估 |
 | macOS，Apple Silicon，CPU | 已實測（M3 Pro、macOS 26） | Python 3.11 下依本文件全新安裝、自動測試，以及封鎖外部網路後在 Chrome 分析與取消 |
 | Linux | 未實測 | 只確認固定版本的套件有提供 x86_64 安裝檔 |
 | macOS，Intel | 不支援 | PyTorch 2.7.1 沒有提供 Intel Mac 的安裝檔 |
 
-在全新環境安裝後斷網使用：macOS 已實測，Windows 未實測。macOS 以封鎖外部連線的方式測試，沒有關閉 Wi-Fi。
+在全新環境安裝後斷網使用：Windows（CPU 版）與 macOS 已實測。兩者都以封鎖外部連線的方式測試，沒有關閉 Wi-Fi；CUDA 版沒有做這項測試。
 
 ### 硬體需求
 
 - 記憶體：分析 720p 影片時，程式約使用 0.7 GB（M3 Pro，CPU）。
-- 磁碟：CPU 版的虛擬環境約 1 GB，RAFT 權重約 4 MB。CUDA 版需要更多空間，未量測。
+- 磁碟：CPU 版的虛擬環境在 macOS 約 1 GB、Windows 約 1.8 GB，RAFT 權重約 4 MB。CUDA 版需要更多空間，未量測。
 
 分析時間大致與影格數成正比。分析前會把長邊縮到 320 像素，因此提高原始解析度的影響不大。
 
@@ -37,7 +37,7 @@ FrameGuard 是在本機執行的網頁工具，協助檢視者在固定鏡頭影
 | --- | --- | --- |
 | Apple M3 Pro，CPU | 1280×720、30 FPS、10 秒 | 42 秒 |
 | Apple M3 Pro，CPU | 30 FPS、120 秒（長度上限） | 約 9 分鐘（由上一列推估） |
-| Windows 開發機，CPU | 640×360、300 幀 | 約 3 分鐘 |
+| Windows，Ryzen 7 2700X，CPU | 640×360、30 FPS、10 秒 | 約 50 秒 |
 | RTX 5060 Ti | 第二輪評估的 280 部影片 | 平均每秒 12 幀，300 幀約 25 秒 |
 
 ## 安裝與設定
@@ -276,6 +276,7 @@ RAFT Small 使用 TorchVision 官方 `Raft_Small_Weights.DEFAULT`，安裝階段
 - 分析中重新整理頁面後，伺服器需要短暫時間清理，立刻再分析可能顯示忙碌。
 - 偵測結果會有誤報與漏判。以 40 部公開影片人工刪幀、凍結後的第二輪測試，刪幀的 F1 為 RAFT Small＋SSIM 0.466、Farneback＋SSIM 0.205，凍結為 1.000；刪除的影格越少越難找到，燈光突然變化容易誤報。這些影片不能代表實際監視器的故障，引用前請先看[測試結果與限制](docs/evaluation-results.md)。
 - 只用 CPU 時分析較久，見[硬體需求](#硬體需求)。
+- 在 Windows 分析途中按 Ctrl+C，視窗可能多出一段 `forrtl: error (200)` 開頭的英文訊息。這是 PyTorch 使用的程式庫印出的中止通知，程式仍會正常結束並清除暫存影片。
 
 ## 相關文件
 
