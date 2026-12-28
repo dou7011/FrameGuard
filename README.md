@@ -179,7 +179,7 @@ python app.py
 - 正式評估的標準是：刪幀位置相差 3 幀以內、凍結區間的交集達聯集的一半以上，才算找到。
 - 修改位置由程式挑選，每個版本只改一處。想換位置時，在第 4 步加上 `--seed 7` 之類的數字，並指定新的輸出資料夾。
 - 系統不保證每次都能找到。刪除的影格少或畫面動作小時，刪幀較容易漏掉，實拍影片的成績見[測試結果](docs/evaluation-results.md)。
-- `datasets` 資料夾不進版本控制。其他選項與限制見[產生測試資料](#產生測試資料)。
+- `datasets` 資料夾不進版本控制，只有 `demo_showcase` 的展示手冊與空資料夾例外。其他選項與限制見[產生測試資料](#產生測試資料)。
 
 ### 以命令列分析一部影片
 
@@ -280,6 +280,7 @@ RAFT Small 使用 TorchVision 官方 `Raft_Small_Weights.DEFAULT`，安裝階段
 
 ## 相關文件
 
+- 展示手冊：[datasets/demo_showcase/README.md](datasets/demo_showcase/README.md)
 - CPU 與 CUDA 的速度比較：[docs/speed-comparison.md](docs/speed-comparison.md)
 - 規劃與進度：[docs/ai/STATUS.md](docs/ai/STATUS.md)、[docs/ai/SPEC.md](docs/ai/SPEC.md)
 - AI 工作約定：[AGENTS.md](AGENTS.md)

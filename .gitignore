@@ -21,7 +21,13 @@ node_modules/
 .idea/
 
 # 實驗資料與輸出（不進版本控制）
-datasets/
+datasets/*
+!datasets/demo_showcase/
+datasets/demo_showcase/*
+!datasets/demo_showcase/README.md
+!datasets/demo_showcase/*/
+datasets/demo_showcase/*/*
+!datasets/demo_showcase/*/.gitkeep
 experiments/output/
 
 # 影片：所有影片皆不進版本控制，測試時即時產生
