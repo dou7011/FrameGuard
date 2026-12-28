@@ -4,11 +4,13 @@ import test from "node:test";
 import {
 	AnalysisSession,
 	CANCEL_CHECK_LIMIT,
+	FILE_CHECK_LIMIT_S,
 	SessionOutcome,
 	SessionStage,
 	UPLOAD_LIMIT_S,
 } from "../../static/js/session.js";
 import { settle } from "./dom_double.js";
+import { makeUnreadableFile } from "./file_double.js";
 
 const FILE = new Blob(["video"]);
 const RESERVED = {
@@ -217,6 +219,39 @@ for (const [name, answer] of [
 		session.cancel();
 
 		assert.deepEqual(await running, { type: SessionOutcome.UNCONFIRMED });
+	});
+}
+
+for (const isReserving of [true, false]) {
+	test(`${isReserving ? "保留" : "上傳"}途中取消而連線失敗時保留原因`, async () => {
+		const cause = new TypeError("Failed to fetch");
+		const failure = {
+			type: "error",
+			code: "NETWORK_ERROR",
+			message: "",
+			cause,
+		};
+		const reservation = deferred();
+		const { session } = makeSession(
+			makeApi({
+				reserve: reservation.promise,
+				analyze: untilAborted,
+				cancel: [failure],
+			}),
+		);
+		const running = session.run(FILE);
+		if (!isReserving) {
+			reservation.resolve(RESERVED);
+			await settle();
+		}
+
+		session.cancel();
+		reservation.resolve(failure);
+
+		assert.deepEqual(await running, {
+			type: SessionOutcome.UNCONFIRMED,
+			cause,
+		});
 	});
 }
 
@@ -441,4 +476,89 @@ test("上傳中取消後即使超過上限仍回報已取消", async (context) =
 
 	assert.deepEqual(await running, { type: SessionOutcome.CANCELLED });
 	assert.equal(api.count("cancel"), 1);
+});
+
+test("上傳失敗且影片檔已無法讀取時回報檔案問題並確認清理", async () => {
+	const failure = new DOMException("changed", "NotReadableError");
+	const disconnected = { type: "error", code: "NETWORK_ERROR", message: "" };
+	const api = makeApi({ analyze: () => disconnected });
+	const { session } = makeSession(api);
+
+	assert.deepEqual(await session.run(makeUnreadableFile(failure)), {
+		type: SessionOutcome.FILE_UNREADABLE,
+		cause: failure,
+		isCleanupConfirmed: true,
+	});
+	assert.equal(api.count("cancel"), 1);
+});
+
+test("上傳中取消後不因影片檔無法讀取而改變結果", async () => {
+	const api = makeApi({ analyze: untilAborted });
+	const { session } = makeSession(api);
+	const running = session.run(makeUnreadableFile(new Error("changed")));
+	await settle();
+
+	session.cancel();
+
+	assert.deepEqual(await running, { type: SessionOutcome.CANCELLED });
+});
+
+test("確認影片檔期間取消時仍回報已取消", async () => {
+	const reading = deferred();
+	const file = { slice: () => ({ arrayBuffer: () => reading.promise }) };
+	const disconnected = { type: "error", code: "NETWORK_ERROR", message: "" };
+	const api = makeApi({ analyze: () => disconnected });
+	const { session } = makeSession(api);
+	const running = session.run(file);
+	await settle();
+
+	session.cancel();
+	reading.reject(new Error("changed"));
+
+	assert.deepEqual(await running, { type: SessionOutcome.CANCELLED });
+	assert.equal(api.count("cancel"), 1);
+});
+
+test("分析途中斷線時不檢查影片檔而回報連線失敗", async () => {
+	const disconnected = { type: "error", code: "NETWORK_ERROR", message: "" };
+	const api = makeApi({
+		analyze: ({ onProgress }) => {
+			onProgress(PROGRESS);
+			return disconnected;
+		},
+	});
+	const { session } = makeSession(api);
+
+	assert.deepEqual(await session.run(makeUnreadableFile(new Error("moved"))), {
+		...disconnected,
+		isCleanupConfirmed: true,
+	});
+});
+
+test("讀取影片檔沒有回應時仍可取消", async () => {
+	const file = { slice: () => ({ arrayBuffer: () => new Promise(() => {}) }) };
+	const disconnected = { type: "error", code: "NETWORK_ERROR", message: "" };
+	const { session } = makeSession(makeApi({ analyze: () => disconnected }));
+	const running = session.run(file);
+	await settle();
+
+	session.cancel();
+
+	assert.deepEqual(await running, { type: SessionOutcome.CANCELLED });
+});
+
+test("讀取影片檔沒有回應時於時限後回報連線失敗", async (context) => {
+	context.mock.timers.enable({ apis: ["setTimeout"] });
+	const file = { slice: () => ({ arrayBuffer: () => new Promise(() => {}) }) };
+	const disconnected = { type: "error", code: "NETWORK_ERROR", message: "" };
+	const { session } = makeSession(makeApi({ analyze: () => disconnected }));
+	const running = session.run(file);
+	await settle();
+
+	context.mock.timers.tick(FILE_CHECK_LIMIT_S * 1000);
+
+	assert.deepEqual(await running, {
+		...disconnected,
+		isCleanupConfirmed: true,
+	});
 });

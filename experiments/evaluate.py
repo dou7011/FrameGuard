@@ -5,7 +5,7 @@ from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 
 from config import DEFAULT_CONFIG
-from detectors.analyzer import AnalysisResult, analyze_video
+from detectors.analyzer import RETRY_ADVICE, AnalysisResult, analyze_video
 from detectors.console import print_file_error, use_utf8_output
 from detectors.errors import VideoError
 from detectors.flow import ModelNotReadyError
@@ -44,6 +44,17 @@ def analyze_with_product_config(path: Path) -> AnalysisResult:
     return analyze_video(path, DEFAULT_CONFIG, lambda progress: None, lambda: False)
 
 
+def _describe_failure(error: Exception) -> str:
+    if isinstance(error, OSError):
+        return (
+            f"無法讀寫檔案（{error.strerror or type(error).__name__}）。"
+            "請確認影片仍在資料集資料夾、輸出資料夾可以寫入，再重新執行。"
+        )
+    if isinstance(error, RuntimeError):
+        return f"光流計算失敗，分析未完成，原始錯誤見執行畫面。{RETRY_ADVICE}"
+    return str(error)
+
+
 def _require_annotated_content(version: AnnotatedVideo, path: Path) -> None:
     if hash_file(path) != version.sha256:
         raise AnnotationMismatchError(
@@ -69,8 +80,10 @@ def _measure_all(
             print(file=sys.stderr)
             raise
         except (AnnotationMismatchError, VideoError, OSError, RuntimeError) as error:
-            failures.append(Failure(version, str(error)))
-            outcome = f"失敗：{error}"
+            message = _describe_failure(error)
+            failures.append(Failure(version, message))
+            detail = f"（原始錯誤：{error}）" if isinstance(error, RuntimeError) else ""
+            outcome = f"失敗：{message}{detail}"
         elapsed_s = time.perf_counter() - started
         print(f" {outcome}，累計 {elapsed_s:.0f} 秒", file=sys.stderr, flush=True)
     return measured, failures

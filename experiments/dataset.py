@@ -11,6 +11,7 @@ from experiments.sources import Source
 from experiments.splits import Split
 
 SCHEMA_VERSION = 1
+NORMAL_VARIANT = "normal"
 
 
 class VersionStatus(StrEnum):
@@ -26,7 +27,7 @@ class Variant:
 
     @property
     def name(self) -> str:
-        return f"{self.edit_type.kind}_{self.length}" if self.edit_type else "normal"
+        return f"{self.edit_type.kind}_{self.length}" if self.edit_type else NORMAL_VARIANT
 
 
 VARIANTS = (

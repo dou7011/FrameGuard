@@ -6,6 +6,7 @@ from pathlib import Path
 from detectors.events import EventKind, Method, Status
 from detectors.video import analysis_size
 from experiments.annotations import AnnotatedVideo
+from experiments.dataset import NORMAL_VARIANT
 from experiments.environment import Hardware, source_revision
 from experiments.files import write_json
 from experiments.measurement import MeasuredVideo, package_versions
@@ -20,7 +21,6 @@ from experiments.scoring import Outcome, ratio, summarize
 from experiments.splits import Split
 
 SCHEMA_VERSION = 3
-NORMAL_VARIANT = "normal"
 ALL_VARIANTS = "all"
 METRIC_COLUMNS = (
     "condition",

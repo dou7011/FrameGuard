@@ -23,11 +23,13 @@ function openView({ canCapture = true } = {}) {
 		onShowFrame: (frame) => shownFrames.push(frame),
 	});
 	const capturer = {
-		async capture(frames, onCaptured) {
-			for (const frame of frames) {
-				const canvas = page.createElement("canvas");
-				onCaptured(frame, canCapture ? { canvas, check: "exact" } : null);
-			}
+		stopCount: 0,
+		async capture(_, onCaptured) {
+			const canvas = page.createElement("canvas");
+			onCaptured(canCapture ? { canvas, check: "exact" } : null);
+		},
+		stop() {
+			this.stopCount += 1;
 		},
 	};
 	const show = (event) =>
@@ -36,7 +38,13 @@ function openView({ canCapture = true } = {}) {
 			timeline: TIMELINE,
 			capturer,
 		});
-	return { view, show, shownFrames, byId: (id) => page.getElementById(id) };
+	return {
+		view,
+		show,
+		shownFrames,
+		capturer,
+		byId: (id) => page.getElementById(id),
+	};
 }
 
 test("並排對照預設收起並可用按鈕切換", async () => {
@@ -71,12 +79,21 @@ test("無法擷取或缺少影格時說明原因", async () => {
 	await failed.show(FREEZE);
 	assert.match(
 		failed.byId("comparison-shot").textContent,
-		/瀏覽器無法擷取這一幀/,
+		/瀏覽器無法擷取這一幀.*對照按鈕/,
 	);
 
 	const missing = openView();
 	await missing.show({ ...FREEZE, start_frame: 0 });
 	assert.match(missing.byId("comparison-shot").textContent, /沒有凍結前的畫面/);
+});
+
+test("改選缺少影格的事件時停止先前的擷取", async () => {
+	const { show, capturer } = openView();
+	await show(FREEZE);
+
+	await show({ ...FREEZE, start_frame: 0 });
+
+	assert.equal(capturer.stopCount, 1);
 });
 
 test("按對照按鈕時跳到對應的影格", async () => {

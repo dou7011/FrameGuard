@@ -3,6 +3,7 @@ import { ClientErrorCode, OutcomeType } from "./outcomes.js";
 
 export const CANCEL_CHECK_LIMIT = 20;
 export const UPLOAD_LIMIT_S = 45;
+export const FILE_CHECK_LIMIT_S = 5;
 const CANCEL_CHECK_INTERVAL_S = 1;
 const CONNECTION_FAILURE_LIMIT = 3;
 const JOB_NOT_FOUND = "JOB_NOT_FOUND";
@@ -20,6 +21,7 @@ export const SessionOutcome = Object.freeze({
 	UNCONFIRMED: "unconfirmed",
 	INTERRUPTED: "interrupted",
 	STALLED: "stalled",
+	FILE_UNREADABLE: "file_unreadable",
 });
 
 function waitSeconds(seconds) {
@@ -36,6 +38,19 @@ function isServerFailure(answer) {
 		answer.code !== JOB_NOT_FOUND &&
 		!isClientFailure(answer)
 	);
+}
+
+async function findReadFailure(file) {
+	try {
+		await file.slice(0, 1).arrayBuffer();
+		return null;
+	} catch (error) {
+		return error;
+	}
+}
+
+function makeUnconfirmed(cause) {
+	return { type: SessionOutcome.UNCONFIRMED, ...(cause && { cause }) };
 }
 
 export class AnalysisSession {
@@ -64,7 +79,7 @@ export class AnalysisSession {
 				return reservation;
 			}
 			return isClientFailure(reservation)
-				? { type: SessionOutcome.UNCONFIRMED }
+				? makeUnconfirmed(reservation.cause)
 				: { type: SessionOutcome.CANCELLED };
 		}
 		const { job_id: jobId, device } = reservation.job;
@@ -83,6 +98,7 @@ export class AnalysisSession {
 			signal: this.#transfer.signal,
 			onProgress: (progress) => this.#reportProgress(progress),
 		});
+		const isUploadInterrupted = this.#isUploading;
 		this.#finishUpload();
 		if (this.#confirmation) {
 			return this.#confirmation;
@@ -97,7 +113,19 @@ export class AnalysisSession {
 					: SessionOutcome.INTERRUPTED,
 			});
 		}
-		return isClientFailure(outcome) ? this.#withCleanup(outcome) : outcome;
+		if (!isClientFailure(outcome)) {
+			return outcome;
+		}
+		const cause =
+			isUploadInterrupted && outcome.code === ClientErrorCode.NETWORK_ERROR
+				? await this.#checkFile(file)
+				: null;
+		if (this.#confirmation) {
+			return this.#confirmation;
+		}
+		return this.#withCleanup(
+			cause ? { type: SessionOutcome.FILE_UNREADABLE, cause } : outcome,
+		);
 	}
 
 	cancel() {
@@ -125,6 +153,20 @@ export class AnalysisSession {
 		}
 	}
 
+	async #checkFile(file) {
+		let timer;
+		const givenUp = new Promise((resolve) => {
+			const giveUp = () => resolve(null);
+			timer = setTimeout(giveUp, FILE_CHECK_LIMIT_S * 1000);
+			this.#transfer.signal.addEventListener("abort", giveUp);
+		});
+		try {
+			return await Promise.race([findReadFailure(file), givenUp]);
+		} finally {
+			clearTimeout(timer);
+		}
+	}
+
 	#stopStalledUpload() {
 		this.#isStalled = true;
 		this.#transfer.abort();
@@ -145,8 +187,9 @@ export class AnalysisSession {
 	async #withCleanup(outcome) {
 		this.#onUpdate({ stage: Stage.CLEANING });
 		this.#confirmation = this.#confirmCleanup();
-		const { type } = await this.#confirmation;
+		const { type, cause } = await this.#confirmation;
 		return {
+			...(cause && { cause }),
 			...outcome,
 			isCleanupConfirmed: type === SessionOutcome.CANCELLED,
 		};
@@ -154,6 +197,7 @@ export class AnalysisSession {
 
 	async #confirmCleanup() {
 		let connectionFailures = 0;
+		let cause;
 		try {
 			for (let count = 1; count <= CANCEL_CHECK_LIMIT; count += 1) {
 				const answer = await this.#api.cancelJob(this.#jobId);
@@ -162,6 +206,7 @@ export class AnalysisSession {
 				}
 				const isDisconnected = answer.code === ClientErrorCode.NETWORK_ERROR;
 				connectionFailures = isDisconnected ? connectionFailures + 1 : 0;
+				cause = answer.cause;
 				if (isServerFailure(answer)) {
 					return answer;
 				}
@@ -175,7 +220,7 @@ export class AnalysisSession {
 					await this.#wait(CANCEL_CHECK_INTERVAL_S);
 				}
 			}
-			return { type: SessionOutcome.UNCONFIRMED };
+			return makeUnconfirmed(cause);
 		} finally {
 			this.#transfer.abort();
 		}

@@ -81,10 +81,16 @@ export class ComparisonView {
 				: `${label}（定格）　第 ${frame} 幀，${formatSeconds(timeline.startOf(frame))}`;
 		this.#caption.textContent = caption;
 		this.#check.textContent = "";
-		this.#shot.textContent = missingReason ?? "擷取中";
-		return capturer.capture(frame === null ? [] : [frame], (_, captured) => {
+		if (frame === null) {
+			this.#shot.textContent = missingReason;
+			capturer.stop();
+			return Promise.resolve();
+		}
+		this.#shot.textContent = "擷取中";
+		return capturer.capture(frame, (captured) => {
 			if (!captured) {
-				this.#shot.textContent = "瀏覽器無法擷取這一幀。";
+				this.#shot.textContent =
+					"瀏覽器無法擷取這一幀，請改按下方的對照按鈕，在影片中檢視。";
 				return;
 			}
 			const { canvas, check } = captured;

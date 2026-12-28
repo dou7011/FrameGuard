@@ -8,6 +8,7 @@ import torch
 
 from detectors.console import print_file_error, use_utf8_output
 from detectors.errors import VideoError
+from detectors.events import Method
 from detectors.flow import Device, RaftRunner, compute_farneback
 from detectors.video import iter_frames
 
@@ -46,8 +47,8 @@ def benchmark(video_path: Path) -> dict[str, object]:
         "flow_elapsed_seconds": flow_elapsed,
         "flow_pairs_per_second": pair_count / flow_elapsed if flow_elapsed > 0 else 0.0,
         "methods": {
-            "farneback": farneback_values,
-            "raft_small": raft_values,
+            Method.FARNEBACK: farneback_values,
+            Method.RAFT_SMALL: raft_values,
         },
     }
 

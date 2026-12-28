@@ -268,7 +268,38 @@ def test_missing_video_is_a_failure(dataset: FakeDataset) -> None:
 
     metrics = dataset.run()
 
-    assert [failure["file"] for failure in metrics["failures"]] == [missing]
+    [failure] = metrics["failures"]
+    assert failure["file"] == missing
+    assert "無法讀寫檔案" in failure["message"]
+    assert "請確認" in failure["message"]
+    assert str(dataset.root) not in failure["message"]
+
+
+def test_unreadable_video_keeps_the_reason_without_a_system_error_code(
+    dataset: FakeDataset,
+) -> None:
+    dataset.add("deletion_15")
+    dataset.add("normal", OSError("disk gone"))
+
+    [failure] = dataset.run()["failures"]
+
+    assert "OSError" in failure["message"]
+    assert "None" not in failure["message"]
+
+
+def test_broken_analysis_is_reported_in_chinese_and_detailed_on_the_console(
+    dataset: FakeDataset, capsys: pytest.CaptureFixture[str]
+) -> None:
+    detail = "D:\\a\\optflowgf.cpp:1116: error: Assertion failed"
+    dataset.add("deletion_15")
+    dataset.add("normal", RuntimeError(f"Farneback 計算失敗：{detail}"))
+
+    [failure] = dataset.run()["failures"]
+
+    assert "光流計算失敗" in failure["message"]
+    assert "重試" in failure["message"]
+    assert detail not in failure["message"]
+    assert detail in capsys.readouterr().err
 
 
 def test_timing_lists_both_flows_hardware_and_versions(dataset: FakeDataset) -> None:

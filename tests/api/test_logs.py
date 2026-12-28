@@ -108,12 +108,13 @@ def test_logs_of_a_real_server_hide_job_ids_uploads_results_and_paths(
 ) -> None:
     api = make_api(analyze=doubles.succeed)
     job_id = api.reserve()
-    with open_upload(serve(api), job_id, len(video)) as connection:
-        connection.sendall(video)
+    marked_video = video + doubles.SECRET.encode()
+    with open_upload(serve(api), job_id, len(marked_video)) as connection:
+        connection.sendall(marked_video)
         while connection.recv(65536):
             pass
 
     logs = json.dumps(read_logs(), ensure_ascii=False)
     assert find_logs(read_logs(), "請求完成")
-    for private in (job_id, str(api.temp_root), "pts_s", "none_detected"):
+    for private in (job_id, doubles.SECRET, str(api.temp_root), "pts_s", "none_detected"):
         assert private not in logs

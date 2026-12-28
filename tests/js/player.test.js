@@ -499,3 +499,58 @@ test("第一個畫面一直沒有呈現時可播放但不宣稱精確", async (c
 
 	assert.equal(player.state.check, FrameCheck.INEXACT);
 });
+
+test("載入後影片無法繼續解碼時回報並停止核對", async () => {
+	const { video, player } = await makePlayer();
+	let failureCount = 0;
+	player.addEventListener("failed", () => {
+		failureCount += 1;
+	});
+	player.goToFrame(100);
+
+	video.dispatchEvent(new Event("error"));
+
+	assert.equal(failureCount, 1);
+	assert.equal(player.state.check, FrameCheck.INEXACT);
+	assert.equal(player.state.isReplaying, false);
+});
+
+test("載入期間與卸載後的錯誤不當成播放中途失敗", async () => {
+	const video = new VideoDouble();
+	const player = new FramePlayer(video);
+	let failureCount = 0;
+	player.addEventListener("failed", () => {
+		failureCount += 1;
+	});
+	const loading = player.load("blob:broken");
+	video.dispatchEvent(new Event("error"));
+	assert.equal(await loading, LoadOutcome.UNPLAYABLE);
+
+	player.unload();
+	video.dispatchEvent(new Event("error"));
+
+	assert.equal(failureCount, 0);
+});
+
+test("影片無法解碼後逐幀不停在定位中", async () => {
+	const { video, player } = await makePlayer();
+	video.dispatchEvent(new Event("error"));
+
+	player.step(1);
+
+	assert.equal(player.state.check, FrameCheck.INEXACT);
+	assert.equal(player.hasFailed, true);
+});
+
+test("重新載入影片後恢復核對", async () => {
+	const { video, player } = await makePlayer();
+	video.dispatchEvent(new Event("error"));
+
+	const loading = player.load("blob:other");
+	video.finishLoading();
+	await loading;
+	player.setTimeline(new Timeline([0, 1 / 30, 2 / 30], 0.1));
+
+	assert.equal(player.hasFailed, false);
+	assert.equal(player.state.check, FrameCheck.PENDING);
+});

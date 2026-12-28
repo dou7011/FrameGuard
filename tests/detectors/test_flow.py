@@ -10,6 +10,7 @@ import torch
 
 import detectors.flow as flow
 import scripts.benchmark_flow as benchmark_flow
+from detectors.events import Method
 from tests.video_factory import write_video
 
 FlowShapes = dict[str, set[tuple[int, ...]]]
@@ -43,7 +44,9 @@ def test_benchmark_measures_the_same_frames_as_the_product(
     result = benchmark_flow.benchmark(path)
 
     assert flow_shapes == {"farneback": {(180, 320)}, "raft_small": {(180, 320, 3)}}
-    assert [len(values) for values in result["methods"].values()] == [19, 19]
+    assert {name: len(values) for name, values in result["methods"].items()} == dict.fromkeys(
+        Method, 19
+    )
 
 
 @pytest.mark.usefixtures("flow_shapes")

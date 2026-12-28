@@ -1,5 +1,6 @@
 import builtins
 import subprocess
+import sys
 
 import pytest
 
@@ -82,3 +83,24 @@ def test_main_explains_a_pytorch_that_cannot_be_loaded(
     output = capsys.readouterr().out
     assert "PyTorch: 無法載入" in output
     assert "WinError 126" in output
+
+
+def test_tool_with_undecodable_version_text_is_still_recognized(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    script = (
+        "import sys; sys.stdout.buffer.write("
+        "'ffmpeg version 9.1 \u7de8\u8b6f'.encode() + bytes([0xFF, 0x0A]))"
+    )
+    run = subprocess.run
+    monkeypatch.setattr(check_env.shutil, "which", lambda name: f"/tools/{name}")
+    monkeypatch.setattr(
+        check_env.subprocess,
+        "run",
+        lambda arguments, **options: run([sys.executable, "-c", script], **options),
+    )
+
+    output, available = check_env.inspect_tool_version("ffmpeg")
+
+    assert available
+    assert "編譯" in output

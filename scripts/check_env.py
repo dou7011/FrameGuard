@@ -14,7 +14,8 @@ def inspect_tool_version(tool: str) -> tuple[str, bool]:
             [executable, "-version"],
             check=False,
             capture_output=True,
-            text=True,
+            encoding="utf-8",
+            errors="replace",
         )
     except OSError as error:
         return f"{tool}: 無法執行（{error}）", False

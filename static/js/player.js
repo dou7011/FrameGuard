@@ -16,6 +16,8 @@ export const LoadOutcome = Object.freeze({
 export class FramePlayer extends EventTarget {
 	#video;
 	#loading = null;
+	#isLoaded = false;
+	#hasFailed = false;
 	#timeline = null;
 	#originS = null;
 	#isAtStart = false;
@@ -32,10 +34,19 @@ export class FramePlayer extends EventTarget {
 		video.addEventListener("play", () => this.#notify());
 		video.addEventListener("pause", () => this.#settle());
 		video.addEventListener("seeked", () => this.#verify());
+		video.addEventListener("error", () => this.#fail());
 		video.addEventListener("timeupdate", () => {
 			this.#stopAtReplayEnd();
 			this.#notify();
 		});
+	}
+
+	get originS() {
+		return this.#originS;
+	}
+
+	get hasFailed() {
+		return this.#hasFailed;
 	}
 
 	get #playbackFrame() {
@@ -75,8 +86,9 @@ export class FramePlayer extends EventTarget {
 		};
 	}
 
-	load(url) {
+	load(url, originS = null) {
 		this.unload();
+		this.#originS = originS;
 		const loading = new AbortController();
 		const { signal } = loading;
 		this.#loading = loading;
@@ -91,6 +103,7 @@ export class FramePlayer extends EventTarget {
 						resolve(LoadOutcome.UNPLAYABLE);
 						return;
 					}
+					this.#isLoaded = true;
 					this.#waitForFirstFrame(signal).then(() =>
 						resolve(LoadOutcome.PLAYABLE),
 					);
@@ -110,6 +123,8 @@ export class FramePlayer extends EventTarget {
 	unload() {
 		this.#loading?.abort();
 		this.#loading = null;
+		this.#isLoaded = false;
+		this.#hasFailed = false;
 		if (this.#frameRequest !== null) {
 			this.#video.cancelVideoFrameCallback(this.#frameRequest);
 			this.#frameRequest = null;
@@ -153,7 +168,7 @@ export class FramePlayer extends EventTarget {
 			this.#shownFrame = null;
 		}
 		this.#targetFrame = this.#timeline.clampFrame(frame);
-		this.#check = FrameCheck.PENDING;
+		this.#check = this.#hasFailed ? FrameCheck.INEXACT : FrameCheck.PENDING;
 		this.#clearCheckTimer();
 		this.#video.pause();
 		this.#video.currentTime =
@@ -261,6 +276,18 @@ export class FramePlayer extends EventTarget {
 			this.#check = FrameCheck.INEXACT;
 			this.#notify();
 		}, FRAME_REPORT_LIMIT_MS);
+	}
+
+	#fail() {
+		if (!this.#isLoaded) {
+			return;
+		}
+		this.#hasFailed = true;
+		this.#clearCheckTimer();
+		this.#replayEndFrame = null;
+		this.#check = FrameCheck.INEXACT;
+		this.#notify();
+		this.dispatchEvent(new Event("failed"));
 	}
 
 	#stopAtReplayEnd() {

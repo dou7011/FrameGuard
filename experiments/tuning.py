@@ -7,11 +7,11 @@ from pathlib import Path
 
 from detectors.events import EventKind
 from experiments.annotations import EvaluationError
+from experiments.environment import PROJECT_FOLDER
 from experiments.files import write_json
 from experiments.measurement import MEASUREMENT_MODULES
 from experiments.pipelines import EdgeThreshold, LabeledVideo, Settings, tune
 
-PROJECT_FOLDER = Path(__file__).parent.parent
 RULE_FILES = (
     *(f"detectors/{name}" for name in (*MEASUREMENT_MODULES, "events.py")),
     "experiments/pipelines.py",

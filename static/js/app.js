@@ -105,7 +105,10 @@ function clearAlert() {
 
 function reportPlaybackError(error) {
 	console.error(error);
-	showAlert("無法播放", "瀏覽器無法播放這部影片。");
+	showAlert(
+		"無法播放",
+		"瀏覽器無法播放這部影片。請重新選擇影片；若仍無法播放，請先轉成固定幀率的 H.264 MP4。",
+	);
 }
 
 function closeReport() {
@@ -232,7 +235,7 @@ function showReport(data) {
 		},
 		onSelectTime: (timeS) => player.goToFrame(timeline.nearestFrame(timeS)),
 	});
-	const capturer = new FrameCapturer(source.url, timeline);
+	const capturer = new FrameCapturer(source.url, timeline, player.originS);
 	report = { timeline, list, charts, capturer, selected: null };
 	controls.setTimeline(timeline);
 	if (events.length > 0) {
@@ -245,6 +248,8 @@ const FAILURE_REASONS = Object.freeze({
 		"FrameGuard 中止了這次分析，沒有產生結果。請確認程式仍在執行後重新分析。",
 	[SessionOutcome.STALLED]:
 		"影片上傳停住，沒有產生結果。請重新分析；若仍停住，請重新啟動 FrameGuard。",
+	[SessionOutcome.FILE_UNREADABLE]:
+		"影片檔案在選取後被修改、移動或無法讀取，沒有產生結果。請按「選擇其他影片」重新選擇這部影片。",
 });
 
 function describeFailure({ type, message, isCleanupConfirmed = true }) {
@@ -256,7 +261,13 @@ function showOutcome(outcome) {
 	if (outcome.type === SessionOutcome.RESULT) {
 		clearAlert();
 		showReport(outcome.data);
+		if (player.hasFailed) {
+			reportPlaybackError(video.error);
+		}
 		return;
+	}
+	if (outcome.cause) {
+		console.error(outcome.cause);
 	}
 	startButton.textContent = "重新分析";
 	showView(View.READY);
@@ -353,6 +364,7 @@ player.addEventListener("change", () => {
 	report?.charts.showPosition(timeS);
 	comparison.markFrame(frame);
 });
+player.addEventListener("failed", () => reportPlaybackError(video.error));
 window.addEventListener("pagehide", reset);
 
 replayButton.textContent = `重播前後 ${REPLAY_MARGIN_S} 秒`;

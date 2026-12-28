@@ -10,6 +10,7 @@ import {
 	installPage,
 	settle,
 } from "./dom_double.js";
+import { makeUnreadableFile } from "./file_double.js";
 import { VideoDouble } from "./video_double.js";
 
 const JOB = findCase("保留任務成功").response.body;
@@ -42,6 +43,7 @@ function makeServer(context) {
 	const server = {
 		calls: [],
 		cleanup: () => new Response(null, { status: 204 }),
+		upload: () => {},
 	};
 	context.mock.method(globalThis, "fetch", async (url, options) => {
 		server.calls.push(`${options.method} ${url}`);
@@ -52,6 +54,7 @@ function makeServer(context) {
 		if (url === "/api/jobs") {
 			return Response.json(JOB, { status: 201 });
 		}
+		server.upload();
 		return new Response(
 			new ReadableStream({
 				start(controller) {
@@ -516,10 +519,67 @@ for (const [name, play] of [
 		play(opened);
 		await settle();
 
-		assert.match(opened.byId("alert").textContent, /無法播放/);
+		assert.match(opened.byId("alert").textContent, /無法播放.*重新選擇/);
 		assert.deepEqual(logged.mock.calls[0]?.arguments, [failure]);
 	});
 }
+
+test("播放途中影片無法解碼時提示並記錄原因", async (context) => {
+	const logged = context.mock.method(console, "error", () => {});
+	const { byId, video, showResult } = await openPage(context);
+	await showResult();
+	video.error = { code: 3, message: "decode" };
+
+	video.dispatchEvent(new Event("error"));
+
+	assert.match(byId("alert").textContent, /無法播放.*重新選擇/);
+	assert.deepEqual(logged.mock.calls[0]?.arguments, [video.error]);
+});
+
+test("分析期間影片無法解碼時結果頁仍保留提示", async (context) => {
+	context.mock.method(console, "error", () => {});
+	const { server, byId, video, open, start } = await openPage(context);
+	await open(makeFile("a.mp4"));
+	await start();
+	video.error = { code: 3, message: "decode" };
+	video.dispatchEvent(new Event("error"));
+
+	await server.finish(RESULT);
+
+	assert.equal(byId("summary").isShown, true);
+	assert.match(byId("alert").textContent, /無法播放.*重新選擇/);
+	assert.match(byId("frame-check").textContent, /無法確認/);
+});
+
+test("選檔後影片檔被修改時說明檔案問題而非無法連線", async (context) => {
+	const logged = context.mock.method(console, "error", () => {});
+	const { server, byId, open, start } = await openPage(context);
+	const failure = new DOMException("changed", "NotReadableError");
+	server.upload = () => {
+		throw new TypeError("Failed to fetch");
+	};
+	await open(makeUnreadableFile(failure));
+
+	await start();
+	await settle();
+
+	const text = byId("alert").textContent;
+	assert.match(text, /分析未完成.*影片檔案.*選擇其他影片/);
+	assert.doesNotMatch(text, /無法連線/);
+	assert.deepEqual(logged.mock.calls[0]?.arguments, [failure]);
+});
+
+test("前端判定失敗時在主控台留下原因", async (context) => {
+	const logged = context.mock.method(console, "error", () => {});
+	const { server, open, start } = await openPage(context);
+	await open(makeFile("a.mp4"));
+	await start();
+
+	await server.send({ type: "result", data: {} });
+
+	assert.equal(logged.mock.callCount(), 1);
+	assert.equal(logged.mock.calls[0].arguments[0].code, "INVALID_RESPONSE");
+});
 
 test("離開頁面時取消任務並釋放影片", async (context) => {
 	const { server, byId, video, open, start } = await openPage(context);
