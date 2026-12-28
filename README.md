@@ -1,6 +1,6 @@
 # FrameGuard｜監視器影片刪幀與凍結偵測系統
 
-> 狀態：分析、網頁與批次評估都已完成，正在做跨平台實測與交付準備。最新進度見 [STATUS.md](docs/ai/STATUS.md)。
+> 狀態：全部功能已完成並驗收（2026-12-28）。進度與紀錄見 [STATUS.md](docs/ai/STATUS.md)。
 
 ## 專案簡介
 
@@ -181,58 +181,7 @@ python app.py
 - 系統不保證每次都能找到。刪除的影格少或畫面動作小時，刪幀較容易漏掉，實拍影片的成績見[測試結果](docs/evaluation-results.md)。
 - `datasets` 資料夾不進版本控制，只有 `demo_showcase` 的展示手冊與空資料夾例外。其他選項與限制見[產生測試資料](#產生測試資料)。
 
-### 以命令列分析一部影片
-
-```sh
-python -m detectors.analyzer 影片.mp4
-```
-
-- 結果以 JSON 輸出到標準輸出，進度與錯誤輸出到標準錯誤；失敗時結束碼為 1，且不輸出結果。
-- `methods` 分別列出兩種光流的疑似刪幀，`shared.freeze_events` 是共用的疑似凍結，`shared.undetermined_intervals` 是無法判定區間（前後活動不足，分不出自然靜止與凍結）。
-- `boundary_candidates` 是落在凍結起點到恢復點之間的刪幀候選，只供參考，不算刪幀。
-- 判定參數集中在 `config.py`，刪幀與凍結門檻由第二輪的 43 部實拍影片選出，數值見[參數表](docs/tuning-parameters.md)。兩輪的正式成績與限制見[測試結果](docs/evaluation-results.md)。
-
-## 測試方式
-
-需先準備 RAFT 權重；完整測試在開發機約需數分鐘。
-
-```sh
-python -m pip install -r requirements-dev.txt
-python -m pytest
-python -m pytest tests/api tests/contracts
-ruff check .
-ruff format --check .
-npx --yes @biomejs/biome@2.3.10 check static/js tests/js
-node --test "tests/js/*.test.js"
-python3 docs/ai/quality.py
-```
-
-2026-12-24 以前在 Windows 取得的專案，更新後若 Biome 回報格式錯誤，是前端檔案還保留 CRLF 換行。重新 `git clone` 到另一個資料夾即可，舊資料夾的影片與未提交的變更不會受影響。
-
-檢查依賴的已知漏洞（需連網；PyTorch 不在 `requirements.txt`，要另外檢查）：
-
-```sh
-pip-audit -r requirements.txt
-pip-audit -r requirements-torch.txt
-pip-audit -r requirements-dev.txt
-```
-
-`requirements-torch.txt` 只供檢查，安裝 PyTorch 請用前面的指令。已知且不影響本專案的項目見 [SPEC.md 的 N08](docs/ai/SPEC.md)。
-
-網頁操作依[前端人工驗收清單](tests/manual/frontend_checklist.md)在桌面版 Chrome 與 Edge 驗收。
-
-批次評估先跑調參組選門檻，確定寫入設定後才跑測試組（兩輪都已完成，P08 已驗收）：
-
-```sh
-python -m experiments.evaluate --dataset datasets/generated --split tune --output experiments/output/tune
-python -m experiments.evaluate --dataset datasets/generated --split test --output experiments/output/test --tuning experiments/output/tune/tuning.json
-```
-
-CPU 上每部影片可能需要數分鐘，畫面會顯示進度；中斷後用同一個輸出資料夾重跑，會從未完成的影片接續。
-
-實際影片的完整操作步驟見 [P08 實測與驗收清單](tests/manual/evaluation_checklist.md)。
-
-### 產生測試資料
+## 產生測試資料
 
 把自有或已授權的 MP4 放進 `datasets/original`（不進版本控制），同一段原始影片只放一個檔案，再執行：
 
@@ -265,6 +214,35 @@ RAFT Small 使用 TorchVision 官方 `Raft_Small_Weights.DEFAULT`，安裝階段
 
 評估影片取自 [Pexels](https://www.pexels.com/)、[Pixabay](https://pixabay.com/)、[Coverr](https://coverr.co/) 與 [Mixkit](https://mixkit.co/)，只在本機使用，不隨專案提供。每部影片的作者與網址見 [docs/video-sources.md](docs/video-sources.md)。
 
+## 自行實作、修改與整合
+
+「整合」與「本專題實作」的程式全部由 AI 工具依組員核准的規格撰寫，分工見[生成式 AI 使用說明](docs/ai-usage.md)。
+
+| 類別 | 項目 | 說明 |
+| --- | --- | --- |
+| 直接使用 | RAFT Small 模型與權重 | 使用 TorchVision 提供的版本，沒有重新訓練或修改 |
+| 直接使用 | Farneback 光流、SSIM | 使用 OpenCV 與 scikit-image 的函式 |
+| 直接使用 | Flask、PyAV、NumPy、Chart.js | 分別用於網頁伺服器、影片解碼、數值計算與曲線圖，沒有修改 |
+| 整合 | 兩種光流並列比較 | 讓 Farneback 與 RAFT Small 使用相同的影格、SSIM 與判定流程；RAFT 可離線執行，顯示卡失敗時改用 CPU（`detectors/flow.py`、`detectors/analyzer.py`） |
+| 本專題實作 | 刪幀與凍結的判定規則 | 依影片本身的變化計算門檻、合併事件，並標示無法判定的區間（`detectors/events.py`） |
+| 本專題實作 | 影片檢查與時間軸 | 檢查格式、固定幀率與檔案完整性（`detectors/video.py`、`detectors/mp4.py`） |
+| 本專題實作 | 測試影片產生器 | 產生刪幀與凍結版本並記錄答案（`experiments/generate_test.py`） |
+| 本專題實作 | 調參與評估 | 選門檻、計分並輸出比較報表（`experiments/evaluate.py`） |
+| 本專題實作 | 本機 API | 上傳、進度、取消與暫存檔清理（`app.py`、`jobs.py`、`request_handler.py`） |
+| 本專題實作 | 網頁介面 | 逐幀播放、事件定位、並排對照與曲線互動（`templates/`、`static/js/`） |
+
+## 開源元件與模型來源
+
+- 套件、模型權重與授權：[THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES)
+- RAFT、Farneback 與 SSIM 的論文：[THIRD_PARTY_NOTICES 的「演算法與論文」](THIRD_PARTY_NOTICES)
+- 影片素材：[docs/video-sources.md](docs/video-sources.md)
+
+## 生成式 AI 使用說明
+
+本專題的程式碼、測試與文件全部由 Claude Code 與 GitHub Copilot 撰寫，開發流程使用組長自己製作的 skill [project-pilot-kit](https://github.com/dou7011/project-pilot-kit)，並以 OpenAI Codex 協助製作簡報。project-pilot-kit 在開案時先逐題訪談，經組員確認後才建立規範、階段計畫與驗收條件。需求、取捨、計畫確認、影片準備與逐階段驗收由組員負責。FrameGuard 執行時不使用生成式 AI。
+
+各階段的使用範圍、檢查方式與查證方法見 [docs/ai-usage.md](docs/ai-usage.md)。
+
 ## 已知限制
 
 - 第一版只支援 MP4／H.264、固定幀率、長度 ≤ 120 秒、≤ 200 MiB；長邊縮到 320 像素後，短邊不足 7 像素的狹長影片會被拒絕。
@@ -280,8 +258,12 @@ RAFT Small 使用 TorchVision 官方 `Raft_Small_Weights.DEFAULT`，安裝階段
 
 ## 相關文件
 
+- 開發與測試（命令列分析、自動測試、批次評估）：[docs/development.md](docs/development.md)
+- 測試結果與限制：[docs/evaluation-results.md](docs/evaluation-results.md)
 - 展示手冊：[datasets/demo_showcase/README.md](datasets/demo_showcase/README.md)（只供簡報與上台展示，執行程式不需要）
 - CPU 與 CUDA 的速度比較：[docs/speed-comparison.md](docs/speed-comparison.md)
 - 規劃與進度：[docs/ai/STATUS.md](docs/ai/STATUS.md)、[docs/ai/SPEC.md](docs/ai/SPEC.md)
 - AI 工作約定：[AGENTS.md](AGENTS.md)
-- 原始計畫書：`整合後 計畫書.md`
+- 原始計畫書：[整合後 計畫書.md](<整合後 計畫書.md>)
+- 簡報資料（給組員與 AI 製作簡報使用）：[docs/presentation-brief.md](docs/presentation-brief.md)
+- 開發流程使用的 skill（組長自己製作）：[project-pilot-kit](https://github.com/dou7011/project-pilot-kit)

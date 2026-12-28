@@ -1,7 +1,7 @@
 # FrameGuard 完整計畫規格書
 
 <!-- project-pilot:begin -->
-> 專案同步：W0125（P09）｜當前：既有階段已驗收
+> 專案同步：W0129（P09）｜當前：既有階段已驗收
 
 ## 實作與驗收現況
 
@@ -17,13 +17,13 @@
 | [P08 小規模評估、門檻固定與比較報表](phases/P08.md) | 已完成 | 17/17 | 24/24 | 通過 W0093 | 通過 W0092 | 通過 W0092 |
 | [P09 跨平台整合、交付文件與展示準備](phases/P09.md) | 已完成 | 7/7 | 9/9 | 通過 W0123 | 通過 W0121 | 通過 W0121 |
 
-最新紀錄：[W0125](WORKLOG.md) 全案結案
+最新紀錄：[W0129](WORKLOG.md) 登記課程文件的合併授權
 
 - 影響階段：P09
 - 異動規則：無
 - 規則待辦：無
-- 變更與原因：登記結案日期 2026-12-28、簽收範圍 P01～P09、交付版本 `main` 的 5c0f573、後續維護人組長（D28）；程式、設定與測試沒有修改
-- 驗證：9 個階段都有人工簽收，沒有未勾選項目、阻塞、規則待辦、未結案件或未收回的派工；版本控制內沒有影片與權重；遠端 `main` 與 `feat/p09-delivery` 都在 5c0f573。合併前在 5c0f573 加本筆文件變更上重跑 `python docs/ai/quality.py`，文件檢查與 6 項專案檢查全部以結束碼 0 通過（LOCAL-01）；之後只更新本筆紀錄的授權與檢查結果，並重跑文件檢查
+- 變更與原因：登記 W0126～W0128 的合併授權與檢查結果；程式、設定與測試沒有修改
+- 驗證：合併前在 5895980 加 W0126～W0128 文件變更上執行 `python docs/ai/quality.py`，7 項檢查全部以結束碼 0 通過：pytest 559 項、Node 260 項、CT-001 提供端 26 項、Ruff、Ruff format、Biome 與文件檢查（LOCAL-01）；之後只新增本筆紀錄，並重跑文件檢查
 
 ## 變更、決策與改善紀錄
 
@@ -151,7 +151,7 @@ YouTube 或遠端網址、攝影機錄製、帳號、資料庫、歷史紀錄、
 - 主流程：同一批縮放影格逐對執行 Farneback（`pyr_scale=0.5, levels=3, winsize=15, iterations=3, poly_n=5, poly_sigma=1.2, flags=0`）與 RAFT Small（`model.eval()`、`inference_mode`、配套 `weights.transforms()`、邊緣延伸填補至高寬 ≥128 且為 8 的倍數、取最後一次迭代、裁掉填補區），各產生 `motion` 序列。各管線對 `diff`、`1−ssim`、`motion` 計算前後各 15 個接點（排除自身）的 median／MAD 局部基準，尖峰條件 `x > m + max(5×MAD, min_delta)`；必須同時命中自身 motion 與共用 1−SSIM 尖峰，diff 僅輔助。落在凍結起點到恢復點之間（含兩端）者註記為邊界不列刪幀（CR-007）；其餘相差 ≤ 2 幀歸群，以兩必要特徵 `(x−m)/max(5×MAD,min_delta)` 較小值為分數取最高、同分取最早。參數集中於 `config.py`。
 - 替代與失敗流程：有效鄰居少於 15 不補零，標示該處證據不足；CUDA 失敗或記憶體不足改用 CPU 從第一組影格重新完成 RAFT 並記錄；CPU 也失敗則整體 `failed`，不交付單方法結果；不得以傳統光流冒充 RAFT、不跳幀。
 - 可觀察結果：已知刪 15 幀的測試片，結果同時列出 `methods.farneback` 與 `methods.raft_small` 的事件、三項證據值與門檻、光流耗時；兩方法同接點不相加。
-- 目前實作與證據：已實作於 `detectors/flow.py`、`detectors/events.py`、`detectors/analyzer.py`，RAFT 使用 RGB、Farneback 使用灰階；`tests/detectors/` 通過（W0025），真實 RAFT 於 CPU 檢出合成刪 15 幀片的接點，P05 人工驗收通過 W0028。顯示卡載入模型或推論時的任何執行錯誤（含 cuDNN 錯誤）都改用 CPU，並在結果的警告中說明（W0049）。凍結邊界上的候選另列 `boundary_candidates`；凍結區間內的壓縮殘差也不再誤列為刪幀（CR-007、W0061）。改用 CPU 後，其餘影格都由 CPU 模型計算；改用途中權重遺失仍回報 `MODEL_NOT_READY`，OpenCV 的錯誤回報 `ANALYSIS_FAILED`（W0061）。CUDA 與實拍影片未實測，門檻為未校準的初始值。
+- 目前實作與證據：已實作於 `detectors/flow.py`、`detectors/events.py`、`detectors/analyzer.py`，RAFT 使用 RGB、Farneback 使用灰階；`tests/detectors/` 通過（W0025），真實 RAFT 於 CPU 檢出合成刪 15 幀片的接點，P05 人工驗收通過 W0028。顯示卡載入模型或推論時的任何執行錯誤（含 cuDNN 錯誤）都改用 CPU，並在結果的警告中說明（W0049）。凍結邊界上的候選另列 `boundary_candidates`；凍結區間內的壓縮殘差也不再誤列為刪幀（CR-007、W0061）。改用 CPU 後，其餘影格都由 CPU 模型計算；改用途中權重遺失仍回報 `MODEL_NOT_READY`，OpenCV 的錯誤回報 `ANALYSIS_FAILED`（W0061）。CUDA 與實拍影片已於兩輪評估使用（W0085、W0090），目前門檻由第二輪的 43 部調參影片選出（W0089），數值見 `docs/tuning-parameters.md`。
 
 ### R03 共用疑似凍結偵測（必備）
 
@@ -215,7 +215,7 @@ YouTube 或遠端網址、攝影機錄製、帳號、資料庫、歷史紀錄、
 - 主流程：`python -m venv .venv` → 依平台安裝固定版本 PyTorch／TorchVision（CPU 或 CUDA，指令在 README）→ `python -m pip install -r requirements.txt` → `python -m scripts.prepare_model` → `python app.py`。README 依核准結構撰寫。環境檢查工具確認 FFmpeg／ffprobe。
 - 替代與失敗流程：缺 FFmpeg、缺權重時顯示繁中指令，不臨時下載；未實測的平台標「未實測」。
 - 可觀察結果：新環境依 README 一次準備後，斷網可開啟網頁並完成一次分析與一次取消。
-- 目前實作與證據：安裝流程、環境檢查與模型準備已實作（P01、P02），README 已有安裝與使用說明；模型準備會核對已存權重的 SHA-256，不符時停止並說明處理方式，PyTorch 無法載入時環境檢查以繁中說明（W0061）。README 已補齊安裝步驟、各平台實測狀態、硬體需求與已知限制；PyTorch 2.7.1 沒有 Intel Mac 安裝檔，macOS 只支援 Apple Silicon；FFmpeg、ffprobe 只供環境檢查與測試使用，分析使用 PyAV（W0096）。macOS 以 Python 3.11.18 依 README 全新安裝並封鎖外網實測通過；用 Homebrew 安裝時終端機可能找不到指令，README 已加入處理方式（W0098）。README 另有自製測試影片的步驟，供試用者核對偵測結果（W0099）。Windows 11 以 Python 3.11.9 依 README 全新安裝 CPU 版並封鎖外部連線實測通過；README 更正 Windows 的磁碟用量與分析時間，並說明分析途中按 Ctrl+C 可能出現的 `forrtl` 訊息（W0102）。環境檢查會核對 FFmpeg、ffprobe 回報的程式名稱，找到其他程式時列出路徑並視為不可用（W0121）。
+- 目前實作與證據：安裝流程、環境檢查與模型準備已實作（P01、P02），README 已有安裝與使用說明；模型準備會核對已存權重的 SHA-256，不符時停止並說明處理方式，PyTorch 無法載入時環境檢查以繁中說明（W0061）。README 已補齊安裝步驟、各平台實測狀態、硬體需求與已知限制；PyTorch 2.7.1 沒有 Intel Mac 安裝檔，macOS 只支援 Apple Silicon；FFmpeg、ffprobe 只供環境檢查與測試使用，分析使用 PyAV（W0096）。macOS 以 Python 3.11.18 依 README 全新安裝並封鎖外網實測通過；用 Homebrew 安裝時終端機可能找不到指令，README 已加入處理方式（W0098）。README 另有自製測試影片的步驟，供試用者核對偵測結果（W0099）。AI 使用方式見 `docs/ai-usage.md`，命令列分析與測試方式移到 `docs/development.md`（W0126）。Windows 11 以 Python 3.11.9 依 README 全新安裝 CPU 版並封鎖外部連線實測通過；README 更正 Windows 的磁碟用量與分析時間，並說明分析途中按 Ctrl+C 可能出現的 `forrtl` 訊息（W0102）。環境檢查會核對 FFmpeg、ffprobe 回報的程式名稱，找到其他程式時列出路徑並視為不可用（W0121）。
 
 ## 4. 技術選型、系統架構與專案規則
 
@@ -467,6 +467,7 @@ P09 納入計畫書 §8.1 全部驗收清單：真實雙光流、錯誤訊息、
 | D26 2026-12-28 | 組員姓名與分工 | 只寫在簡報，`LICENSE` 維持「FrameGuard contributors」；代價是從授權檔看不出作者 | R10／P09 | 使用者回覆、W0118 |
 | D27 2026-12-28 | E4 的 140 部完整評估 | 以 P08 的兩輪評估視為已涵蓋，不另外執行；簡報寫實際數量，不寫成另做過 140 部評估 | R09／P08、P09 | 使用者回覆、W0118 |
 | D28 2026-12-28 | 全案結案 | 簽收範圍為 P01～P09，交付版本為 `main` 的 5c0f573，後續維護人為組長；接受 PyTorch 2.7.1 的已知漏洞、Linux 未實測、Mac 只試跑案例 2，E1～E3 不做，以後要做須另行核准 | 全部 | 使用者回覆、W0125 |
+| D29 2026-12-28 | 繳交文件的安排 | AI 使用說明獨立成 `docs/ai-usage.md`，自行實作的範圍寫在 README，第三方來源與論文集中在 `THIRD_PARTY_NOTICES`；README 保留產生測試資料，開發用的指令移到 `docs/development.md` | R10／P09 | 使用者回覆、W0126 |
 
 - W0007：P01人工驗收通過，階段由待驗收改為已完成；需求、規格與驗收條件無變更，P02仍待開始且未取得開工授權。
 
@@ -488,6 +489,10 @@ P09 納入計畫書 §8.1 全部驗收清單：真實雙光流、錯誤訊息、
 
 ### 規格演進與實作證據
 
+- W0129：登記 W0126～W0128 文件變更的合併授權與品質關卡結果；正文、需求與驗收條件不變，因為只有交付紀錄。
+- W0128：README 最後補上原始計畫書與 project-pilot-kit 的連結；正文、需求與驗收條件不變，因為只調整文件入口。
+- W0127：更正 R02 過期的現況說明，CUDA、實拍影片與門檻改為實際狀態；新增簡報資料 `docs/presentation-brief.md`。需求、判定規則、門檻、驗收條件與 CT-001 不變。
+- W0126：依課程繳交規定新增 D29，更新 R10 的文件證據；需求、判定規則、門檻、驗收條件與 CT-001 不變，全案維持結案。
 - W0125：全案結案，新增 D28，第 10 章補上後續維護人，HC-001 的合併事項完成；證據索引為第 8 章追溯表與各階段的驗收表。需求、判定規則、門檻、驗收條件與 CT-001 不變。
 - W0124：正文不變，只登記合併到 `main` 的授權與合併前檢查結果。
 - W0123：P09 驗收通過，CR-002、CR-011 結案；依 HC-001 的後續處理更新第 2 章現況與 N05 的驗收證據，需求、判定規則、門檻與 CT-001 不變。
