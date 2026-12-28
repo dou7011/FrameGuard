@@ -1,7 +1,7 @@
 # FrameGuard 完整計畫規格書
 
 <!-- project-pilot:begin -->
-> 專案同步：W0105（P09）｜當前：P09（進行中）
+> 專案同步：W0108（P09）｜當前：P09（進行中）
 
 ## 實作與驗收現況
 
@@ -15,17 +15,17 @@
 | [P06 本機任務 API、取消清理與 CT-001 契約](phases/P06.md) | 已完成 | 4/4 | 5/5 | 通過 W0035 | 通過 W0033 | 通過 W0033 |
 | [P07 前端預覽、結果並列與精確播放器](phases/P07.md) | 已完成 | 5/5 | 8/8 | 通過 W0038 | 通過 W0037 | 通過 W0037 |
 | [P08 小規模評估、門檻固定與比較報表](phases/P08.md) | 已完成 | 17/17 | 24/24 | 通過 W0093 | 通過 W0092 | 通過 W0092 |
-| [P09 跨平台整合、交付文件與展示準備](phases/P09.md) | 進行中 | 4/6 | 5/7 | 未確認 | 通過 W0104 | 通過 W0104 |
+| [P09 跨平台整合、交付文件與展示準備](phases/P09.md) | 進行中 | 5/6 | 7/7 | 未確認 | 通過 W0104 | 通過 W0104 |
 
-最新紀錄：[W0105](WORKLOG.md) 提交並推送實測與回歸紀錄
+最新紀錄：[W0108](WORKLOG.md) 提交並推送結果頁重驗紀錄
 
 - 影響階段：P09
 - 異動規則：無
 - 規則待辦：無
-- 變更與原因：提交 W0102～W0105 的文件變更，沒有程式、測試、設定或影片
+- 變更與原因：提交 W0106～W0108 的文件與人工檢查表，沒有程式、自動測試、設定或影片
 - 驗證：文件同步檢查通過；程式與 W0104 相同，品質關卡沿用 W0104
-- 停在：P09-T01～P09-T03、P09-T05 完成；P09-T04 等待展示影片。使用者要求做完 P09-T05 先停下
-- 下一步：使用者依 `tests/manual/frontend_checklist.md` 在 Chrome、Edge 人工操作並填寫結果（P09-T06），並決定展示影片的來源（P09-T04）；之後若修改程式，須重跑品質關卡與受影響的回歸項目
+- 停在：P09-T01～P09-T03、P09-T05、P09-T06 完成；P09-T04 等待使用者決定展示影片來源
+- 下一步：使用者決定展示影片採用繪製版或自錄版後進行 P09-T04，完成後送驗。之後若修改程式，須重跑品質關卡與受影響的回歸項目
 - 阻塞：無
 
 ## 變更、決策與改善紀錄
@@ -392,8 +392,8 @@ PyTorch 維持 2.7.1：升級可能改變光流數值與 CUDA 相容性，須重
 | N06 | [P08](phases/P08.md)；P04、P05 | P08-T01、P08-T07 耗時與 FPS 統計、量測工具改用正式影格 | 評估報表 | P08-AC02、P08-AC03、P08-AC12 失敗耗時排除、分方法耗時 | P08-AC02 失敗耗時排除與分方法耗時自動測試通過 W0044；P08-AC12 自動測試通過 W0053；P08-AC03 以實際影片測試通過 W0085 |
 | R10 | [P09](phases/P09.md)；P08 | P09-T01、P09-T02、P09-T04 README、跨平台實測、展示準備 | README、展示錄影 | P09-AC01、P09-AC02 新環境離線分析、未實測標示 | README 與平台標示完成 W0096；macOS、Windows 新環境實測通過 W0098、W0102；展示準備未執行 |
 | N05 | [P09](phases/P09.md)；P07 | P09-T05 端到端回歸與繁中檢查 | 驗收紀錄 | P09-AC03、P09-AC04 全清單通過、錯誤訊息繁中 | 自動操作與品質關卡通過 W0104；人工驗收未確認 |
-| R07 | [P09](phases/P09.md)；P07 | P09-T06 結果頁改版後重驗（CR-011） | `templates/index.html`、`static/css/style.css`、`static/js/app.js`、`static/js/results.js`、`static/js/charts.js`、`static/js/comparison.js`、`static/js/events.js`、`static/js/labels.js`、`static/js/dom.js`、`tests/manual/frontend_checklist.md` | P09-AC06、P09-AC07 同屏檢視、並排對照、缺少影格與無法核對的說明 | 自動檢查通過 W0094；Chrome、Edge 自動操作通過 W0104；人工未測 |
-| N04 | [P09](phases/P09.md)；P07 | P09-T06 結果頁改版後的鍵盤操作（CR-011） | `templates/index.html`、`static/js/controls.js` | P09-AC06、P09-AC07 以鍵盤選取事件、視窗開著時按鍵不控制影片 | 自動檢查通過 W0094；Chrome、Edge 自動操作通過 W0104；人工未測 |
+| R07 | [P09](phases/P09.md)；P07 | P09-T06 結果頁改版後重驗（CR-011） | `templates/index.html`、`static/css/style.css`、`static/js/app.js`、`static/js/results.js`、`static/js/charts.js`、`static/js/comparison.js`、`static/js/events.js`、`static/js/labels.js`、`static/js/dom.js`、`tests/manual/frontend_checklist.md` | P09-AC06、P09-AC07 同屏檢視、並排對照、缺少影格與無法核對的說明 | 自動檢查通過 W0094；正式版 Chrome、Edge 視窗自動操作通過 W0106；使用者接受以此代替人工操作 W0107 |
+| N04 | [P09](phases/P09.md)；P07 | P09-T06 結果頁改版後的鍵盤操作（CR-011） | `templates/index.html`、`static/js/controls.js` | P09-AC06、P09-AC07 以鍵盤選取事件、視窗開著時按鍵不控制影片 | 自動檢查通過 W0094；正式版 Chrome、Edge 視窗自動操作通過 W0106；使用者接受以此代替人工操作 W0107 |
 | N07 | [P09](phases/P09.md)；P02、P07 | P09-T02 斷網實測 | 驗收紀錄 | P09-AC01、P09-AC05 斷網分析、無外部請求 | macOS、Windows 通過 W0098、W0102，以封鎖外部連線測試 |
 | N08 | [P08](phases/P08.md)；P01 | P08-T04 依賴漏洞處理與授權清單（CR-004） | `requirements*.txt`、`THIRD_PARTY_NOTICES` | P08-AC04、P08-AC05 授權清單與漏洞處理 | 自動驗證通過 W0047 |
 | N08 | [P09](phases/P09.md)；P01 | P09-T03、P09-T05 交付前複查漏洞與授權、關卡重跑 | `THIRD_PARTY_NOTICES`、稽核結果 | P09-AC02、P09-AC03 漏洞與授權處理、關卡全通過 | 漏洞與授權複查完成 W0096；品質關卡通過 W0104，之後若改程式須重跑 |
@@ -485,6 +485,9 @@ P09 納入計畫書 §8.1 全部驗收清單：真實雙光流、錯誤訊息、
 
 ### 規格演進與實作證據
 
+- W0108：登記提交與推送的授權，規格正文不變。
+- W0107：更新第 8 章 R07、N04 的驗收依據：使用者接受以自動操作結果代替 5 個人工步驟；需求與驗收條件不變。
+- W0106：更新第 8 章 R07、N04 的正式版 Chrome、Edge 證據；需求、判定規則、門檻、驗收條件與 CT-001 不變。
 - W0105：登記提交與推送的授權，規格正文不變。
 - W0104：依 CR-002 完成錯誤碼逐一檢查，更新 N05 的檢查結果，以及第 8 章 N05、R07、N04、N08 的證據；需求、判定規則、門檻、驗收條件與 CT-001 不變。
 - W0103：更正展示影片存放位置的紀錄，規格正文不變。
