@@ -381,7 +381,7 @@ with torch.inference_mode():
 
 ### 7.3 生成式 AI 使用說明
 
-程式碼、測試與文件全部由 Claude Code 與 GitHub Copilot 撰寫，開發流程使用組長自己製作的 skill [project-pilot-kit](https://github.com/dou7011/project-pilot-kit)，簡報以 OpenAI Codex 協助製作。需求、取捨、影片準備與驗收由組員負責。完整內容見 [ai-usage.md](ai-usage.md)。
+程式碼、測試與文件全部由 Claude Code 與 GitHub Copilot 撰寫，開發流程使用組長自己製作的 skill [project-pilot-kit](https://github.com/dou7011/project-pilot-kit)，簡報以 OpenAI Codex 製作，再用 Claude Code 協助修改。需求、取捨、影片準備與驗收由組員負責。完整內容見 [ai-usage.md](ai-usage.md)。
 
 ## 8. 可能的問答
 

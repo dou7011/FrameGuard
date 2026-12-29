@@ -9,10 +9,10 @@
 
 | 工具 | 用途 |
 | --- | --- |
-| [Claude Code](https://claude.com/claude-code) | 主要的開發工具：程式、測試、審查、修正、執行評估與撰寫文件。提交紀錄標示的模型為 Claude Opus 5.6 |
+| [Claude Code](https://claude.com/claude-code) | 主要的開發工具：程式、測試、審查、修正、執行評估與撰寫文件，並協助檢查與修改簡報。提交紀錄標示的模型為 Claude Opus 5.6 |
 | [GitHub Copilot](https://github.com/features/copilot) | 專案規劃、P01 與 P02 的實作、API 回應格式的規劃，以及 P08 評估器的初版 |
 | [project-pilot-kit](https://github.com/dou7011/project-pilot-kit) | 安裝在上述 AI 工具裡的開發流程技能，規定 AI 怎麼規劃、記錄與送驗 |
-| OpenAI Codex | 協助製作簡報；簡報檔不在本專案內 |
+| OpenAI Codex | 製作簡報；簡報檔不在本專案內 |
 
 計畫書的規格審查與方案整理，以及 [2026-12-23 的專案檢查報告](project-review-2026-12-23.md)使用 Claude 協助。
 
@@ -25,7 +25,7 @@ project-pilot-kit 是組長自己製作的 skill，也就是給 AI 工具使用�
 1. 讀取計畫書，逐題詢問組員目標、流程、範圍與限制。
 2. 列出適合的開發規則與例外，由組員選擇。
 3. 整理成確認摘要，包含範圍、規則、階段與將建立的檔案，由組員核准。
-4. 核准後建立整套文件：規格、開發規範、9 個階段的計畫與任務、每個階段的驗收條件，以及進度與工作紀錄。
+4. 核准後建立整套文件：規格、開發規範、9 個階段的計畫與任務、每個階段的驗收條件，以及進度與工作紀錄。全案健檢後另外增加 P10，總共 10 個階段。
 5. 組員另外核准後，才從第一階段開始寫程式。
 
 各時機的用途與留下的檔案如下：
@@ -55,6 +55,7 @@ project-pilot-kit 是組長自己製作的 skill，也就是給 AI 工具使用�
 | P07 | 網頁、曲線與播放器 | Claude Code |
 | P08 | 評估、調參與比較報表 | Copilot 寫初版，Claude Code 完成評估器與兩輪評估 |
 | P09 | 跨平台實測、文件與展示素材 | Claude Code |
+| P10 | 全專案健檢後的修正與重新測試 | Claude Code |
 
 ## 組員負責的部分
 

@@ -240,7 +240,7 @@ RAFT Small 使用 TorchVision 官方 `Raft_Small_Weights.DEFAULT`，安裝階段
 
 ## 生成式 AI 使用說明
 
-本專題的程式碼、測試與文件全部由 Claude Code 與 GitHub Copilot 撰寫，開發流程使用組長自己製作的 skill [project-pilot-kit](https://github.com/dou7011/project-pilot-kit)，並以 OpenAI Codex 協助製作簡報。project-pilot-kit 在開案時先逐題訪談，經組員確認後才建立規範、階段計畫與驗收條件。需求、取捨、計畫確認、影片準備與逐階段驗收由組員負責。FrameGuard 執行時不使用生成式 AI。
+本專題的程式碼、測試與文件全部由 Claude Code 與 GitHub Copilot 撰寫，開發流程使用組長自己製作的 skill [project-pilot-kit](https://github.com/dou7011/project-pilot-kit)，簡報以 OpenAI Codex 製作，再用 Claude Code 協助修改。project-pilot-kit 在開案時先逐題訪談，經組員確認後才建立規範、階段計畫與驗收條件。需求、取捨、計畫確認、影片準備與逐階段驗收由組員負責。FrameGuard 執行時不使用生成式 AI。
 
 各階段的使用範圍、檢查方式與查證方法見 [docs/ai-usage.md](docs/ai-usage.md)。
 
