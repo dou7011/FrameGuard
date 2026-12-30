@@ -11,8 +11,8 @@ from detectors.errors import VideoError
 from detectors.flow import ModelNotReadyError
 from experiments.annotations import AnnotatedVideo, EvaluationError, load_annotated_videos
 from experiments.files import hash_file
-from experiments.generate_test import ANNOTATIONS_FILE
 from experiments.measurement import MeasuredVideo, MeasurementCache
+from experiments.output_folder import ANNOTATIONS_FILE
 from experiments.pipelines import (
     FIXED_SETTINGS,
     PIPELINES_BY_CONDITION,

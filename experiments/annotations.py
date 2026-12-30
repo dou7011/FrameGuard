@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from detectors.events import EventKind
-from experiments.generate_test import ANNOTATIONS_FILE
+from experiments.output_folder import ANNOTATIONS_FILE
 from experiments.scoring import Span
 from experiments.splits import Split
 

@@ -1,7 +1,7 @@
 # FrameGuard 完整計畫規格書
 
 <!-- project-pilot:begin -->
-> 專案同步：W0147（P09）｜當前：既有階段已驗收
+> 專案同步：W0150（P09）｜當前：既有階段已驗收
 
 ## 實作與驗收現況
 
@@ -18,13 +18,13 @@
 | [P09 跨平台整合、交付文件與展示準備](phases/P09.md) | 已完成 | 7/7 | 9/9 | 通過 W0123 | 通過 W0121 | 通過 W0121 |
 | [P10 健檢修正與回歸](phases/P10.md) | 已完成 | 4/4 | 5/5 | 通過 W0134 | 通過 W0133 | 通過 W0133 |
 
-最新紀錄：[W0147](WORKLOG.md) 登記老師測試影片的提交與推送授權
+最新紀錄：[W0150](WORKLOG.md) 登記試跑與審查修正的提交與推送授權
 
 - 影響階段：P09
 - 異動規則：無
 - 規則待辦：無
-- 變更與原因：依 D03 使用短期分支 `feat/p09-teacher-cases` 提交 W0142～W0147，包含 5 個新檔案；影片、答案檔與報告用素材不進版本控制
-- 驗證：程式與測試在 W0146 全部檢查通過後沒有修改；之後只新增這筆紀錄，並重跑文件檢查。暫存清單沒有影片、`answers.csv` 或資料集 JSON
+- 變更與原因：提交 W0148～W0150 並推送到 `feat/p09-teacher-cases`，包含新檔案 `experiments/output_folder.py`
+- 驗證：程式與測試在 W0149 全部檢查通過後沒有修改；之後只新增這筆紀錄，並重跑文件檢查。暫存清單沒有影片、`answers.csv` 或資料集 JSON
 
 ## 變更、決策與改善紀錄
 
@@ -217,7 +217,7 @@ YouTube 或遠端網址、攝影機錄製、帳號、資料庫、歷史紀錄、
 - 主流程：`python -m venv .venv` → 依平台安裝固定版本 PyTorch／TorchVision（CPU 或 CUDA，指令在 README）→ `python -m pip install -r requirements.txt` → `python -m scripts.prepare_model` → `python app.py`。README 依核准結構撰寫。環境檢查工具確認 FFmpeg／ffprobe。
 - 替代與失敗流程：缺 FFmpeg、缺權重時顯示繁中指令，不臨時下載；未實測的平台標「未實測」。
 - 可觀察結果：新環境依 README 一次準備後，斷網可開啟網頁並完成一次分析與一次取消。
-- 目前實作與證據：安裝流程、環境檢查與模型準備已實作（P01、P02），README 已有安裝與使用說明；模型準備會核對已存權重的 SHA-256，不符時停止並說明處理方式，PyTorch 無法載入時環境檢查以繁中說明（W0061）。README 已補齊安裝步驟、各平台實測狀態、硬體需求與已知限制；PyTorch 2.7.1 沒有 Intel Mac 安裝檔，macOS 只支援 Apple Silicon；FFmpeg、ffprobe 只供環境檢查與測試使用，分析使用 PyAV（W0096）。macOS 以 Python 3.11.18 依 README 全新安裝並封鎖外網實測通過；用 Homebrew 安裝時終端機可能找不到指令，README 已加入處理方式（W0098）。README 另有自製測試影片的步驟，供試用者核對偵測結果（W0099）。AI 使用方式見 `docs/ai-usage.md`，命令列分析與測試方式移到 `docs/development.md`（W0126）。Windows 11 以 Python 3.11.9 依 README 全新安裝 CPU 版並封鎖外部連線實測通過；README 更正 Windows 的磁碟用量與分析時間，並說明分析途中按 Ctrl+C 可能出現的 `forrtl` 訊息（W0102）。環境檢查會核對 FFmpeg、ffprobe 回報的程式名稱，找到其他程式時列出路徑並視為不可用（W0121）。
+- 目前實作與證據：安裝流程、環境檢查與模型準備已實作（P01、P02），README 已有安裝與使用說明；模型準備會核對已存權重的 SHA-256，不符時停止並說明處理方式，PyTorch 無法載入時環境檢查以繁中說明（W0061）。README 已補齊安裝步驟、各平台實測狀態、硬體需求與已知限制；PyTorch 2.7.1 沒有 Intel Mac 安裝檔，macOS 只支援 Apple Silicon；FFmpeg、ffprobe 只供環境檢查與測試使用，分析使用 PyAV（W0096）。macOS 以 Python 3.11.18 依 README 全新安裝並封鎖外網實測通過；用 Homebrew 安裝時終端機可能找不到指令，README 已加入處理方式（W0098）。自製測試影片的步驟在 `datasets/README.md`，README 只留摘要，供試用者核對偵測結果（W0099）。AI 使用方式見 `docs/ai-usage.md`，命令列分析與測試方式移到 `docs/development.md`（W0126）。Windows 11 以 Python 3.11.9 依 README 全新安裝 CPU 版並封鎖外部連線實測通過；README 更正 Windows 的磁碟用量與分析時間，並說明分析途中按 Ctrl+C 可能出現的 `forrtl` 訊息（W0102）。環境檢查會核對 FFmpeg、ffprobe 回報的程式名稱，找到其他程式時列出路徑並視為不可用（W0121）。
 
 ## 4. 技術選型、系統架構與專案規則
 
@@ -227,7 +227,7 @@ YouTube 或遠端網址、攝影機錄製、帳號、資料庫、歷史紀錄、
 | Web 後端 | 已建立（P06） | Flask（應用工廠 `create_app`）、Jinja；內建伺服器本機 `127.0.0.1`、`threaded=True`（D08、ADR-001） | 替代：Waitress 會緩衝串流；不需 Redis／Celery | `app.py`、`jobs.py`；FLASK、API、LOCAL-02 |
 | 分析核心 | 已建立（P02、P03、P05） | PyAV＋FFmpeg、OpenCV（單一套件，預設 `opencv-python-headless`）、NumPy、scikit-image、PyTorch／TorchVision `raft_small` | 計畫書指定；核心不引用 Flask | `detectors/`；PY、TEST |
 | 前端 | 已建立（P07） | 原生 JS（ES module）、CSS、Chart.js 隨附於 `static/vendor/`；Biome 檢查（D07） | 替代：ESLint＋Prettier 需 npm 專案 | `templates/`、`static/`；WEB、JS |
-| 實驗工具 | 已建立（P04、P08） | `experiments/generate_test.py`、`prepare_cases.py`、`evaluate.py`（`annotations.py`、`reports.py`、`tuning.py`、`scoring.py`、`pipelines.py`、`measurement.py`），標準庫 CSV／JSON | 與網頁共用分析核心與設定 | `experiments/`；PY |
+| 實驗工具 | 已建立（P04、P08） | `experiments/generate_test.py`、`prepare_cases.py`、`output_folder.py`、`evaluate.py`（`annotations.py`、`reports.py`、`tuning.py`、`scoring.py`、`pipelines.py`、`measurement.py`），標準庫 CSV／JSON | 與網頁共用分析核心與設定 | `experiments/`；PY |
 | 測試 | 已建立（P01 起） | pytest（含 Flask test client）、`node --test`（CT-001 消費端）、人工驗收腳本（D04、D11） | 替代：Playwright；成本約多 1～2 天 | `tests/`；TEST、LOCAL-01 |
 | 品質 | 已建立（P01） | Ruff（lint＋format）、Biome、`docs/ai/quality.py`；不做型別檢查（PY-04 例外） | D06、D10 | 根目錄；LOCAL-01、LOCAL-03 |
 
@@ -499,6 +499,9 @@ P09 納入計畫書 §8.1 全部驗收清單：真實雙光流、錯誤訊息、
 
 ### 規格演進與實作證據
 
+- W0150：正文不變；使用者授權提交並推送 W0148～W0150，需求、判定規則、門檻、驗收條件與 CT-001 不變。
+- W0149：R10 與實驗工具的現況更新為 `datasets/README.md` 的步驟與新增的 `output_folder.py`；需求、判定規則、門檻、驗收條件與 CT-001 不變。
+- W0148：正文不變；以網站下載的原檔完整試跑老師的操作步驟，依實測結果更新 `datasets/README.md`，需求、判定規則、門檻、驗收條件與 CT-001 不變。
 - W0147：正文不變；使用者授權提交並推送 W0142～W0147，需求、判定規則、門檻、驗收條件與 CT-001 不變。
 - W0146：正文不變；依第二次審查整理產生器的共用程式並補充說明文件，產生的標註與答案逐位元組相同，需求、判定規則、門檻、驗收條件與 CT-001 不變。
 - W0145：新增 D31，精簡 README 與 `datasets/README.md`，細節移到 `docs/development.md` 與 `docs/usage-notes.md`；需求、判定規則、門檻、驗收條件與 CT-001 不變。

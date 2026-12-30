@@ -6,13 +6,13 @@
 
 ## 步驟 1：下載影片
 
-下載這 3 部影片（有尺寸可選時選 1920×1080），放進 `datasets/cases/download` 資料夾。不用改檔名。
+下載這 3 部影片，放進 `datasets/cases/download` 資料夾，不用改檔名。Pixabay 要按 Download 旁邊的小箭頭，選 1920×1080。
 
-| 影片 | 下載網址 |
-| --- | --- |
-| 水岸步道的行人 | https://pixabay.com/videos/promenade-pedestrian-crowd-62217/ |
-| 吊橋上的行人 | https://pixabay.com/videos/pedestrian-bridge-bridge-pedestrian-84974/ |
-| 觸控夜燈 | https://coverr.co/videos/touch-lamp-tlxcxdbmcx |
+| 影片 | 下載網址 | 下載後的檔名 |
+| --- | --- | --- |
+| 水岸步道的行人 | https://pixabay.com/videos/promenade-pedestrian-crowd-62217/ | `62217-` 開頭 |
+| 吊橋上的行人 | https://pixabay.com/videos/pedestrian-bridge-bridge-pedestrian-84974/ | `84974-` 開頭 |
+| 觸控夜燈 | https://coverr.co/videos/touch-lamp-tlxcxdbmcx | `coverr-touch-lamp` 開頭 |
 
 ## 步驟 2：執行程式
 
@@ -39,10 +39,10 @@ Windows 不允許執行啟用指令時，可以不啟用，把這頁指令的 `p
 2. 從 `videos` 資料夾選一部影片拖進網頁，按「開始分析」。只用 CPU 約等 30～50 秒。
 3. 在 `answers.csv` 找到同檔名的那一列，和網頁顯示的位置比對。
 
-檔名例如 `54df9ca82a1c_deletion_30.mp4`：
+檔名例如 `e77c4edb2c6c_deletion_30.mp4`：
 
 - 前半是影片代碼。想知道是哪部影片，看 `answers.csv` 的「原始影片」欄，裡面是你下載的檔名。
-- 後半是改了什麼。建議先試粗體的 3 種：
+- 後半是改了什麼。建議先用水岸步道或觸控夜燈，試粗體的 3 種：
 
 | 檔名結尾 | 改了什麼 | 網頁應該找到 |
 | --- | --- | --- |
@@ -55,13 +55,23 @@ Windows 不允許執行啟用指令時，可以不啟用，把這頁指令的 `p
 ## 常見問題
 
 **有些影片沒找到，是程式壞了嗎？**
-不一定。刪掉的幀數越少越難找，系統本來就會漏掉一些。我們用先前轉檔過的同一批影片，在有 NVIDIA 顯示卡的電腦試了 9 部，8 部正確，吊橋的 `deletion_30` 沒找到。你的電腦結果可能不同，正式成績見[測試結果](../docs/evaluation-results.md)。
+不一定。我們從網站下載這 3 部影片，照上面的步驟實測 21 部測試影片，17 部正確，沒有誤報：
+
+| 原始影片 | 沒有修改（1 部） | 刪幀（3 部） | 凍結（3 部） |
+| --- | --- | --- | --- |
+| 水岸步道的行人 | 正確 | 找到 3 部 | 找到 3 部 |
+| 吊橋上的行人 | 正確 | **都沒找到** | 找到 3 部 |
+| 觸控夜燈 | 正確 | 找到 2 部，漏掉 `deletion_5` | 找到 3 部 |
+
+系統要「結構變化」和「光流位移」（畫面移動的程度）同時超過門檻，才會判定刪幀。吊橋上的行人在畫面裡很小，3 部的光流位移都不夠大，所以沒找到。刪掉的幀數越少也越難找。
+
+這是在有 NVIDIA 顯示卡的電腦測的，兩種方法有一種找到就算找到。你的電腦結果可能略有不同，正式成績見[測試結果](../docs/evaluation-results.md)。
 
 **想重做一次？**
-先清空 `datasets/cases/output` 裡的檔案，再執行步驟 2。
+先刪除 `datasets/cases/output` 裡的所有檔案和 `videos` 資料夾，再執行步驟 2。
 
 **想用自己的影片？**
-一樣放進 `datasets/cases/download`。影片要在 120 秒以內、鏡頭固定、一直有東西在動；程式只會用其中 10 秒。手機影片通常要先轉檔，把 `影片.MOV` 換成自己的檔案：
+一樣放進 `datasets/cases/download`；如果已經做過一次，要先照上一題清空。影片要在 120 秒以內、鏡頭固定、一直有東西在動；程式只會用其中 10 秒。手機影片通常要先轉檔，把 `影片.MOV` 換成自己的檔案：
 
 ```sh
 ffmpeg -i "影片.MOV" -t 20 -an -vf "fps=30,format=yuv420p" -c:v libx264 -crf 18 datasets/cases/download/my_video.mp4

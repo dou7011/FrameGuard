@@ -13,19 +13,20 @@ import numpy as np
 from detectors.console import use_utf8_output
 from detectors.errors import VideoError
 from detectors.video import iter_full_size_images
-from experiments.dataset import Dataset, RejectedSource, Version, VersionStatus
+from experiments.dataset import Dataset, DatasetError, RejectedSource, Version, VersionStatus
 from experiments.edits import EVENT_NAMES
 from experiments.encoding import encode_h264
 from experiments.generate_test import (
-    ANSWERS_FILE,
     DEFAULT_SEED,
-    DatasetError,
-    discard_output_on_failure,
     find_source_files,
     generate_dataset,
     print_rejected,
-    require_empty_output,
     run_and_report,
+)
+from experiments.output_folder import (
+    ANSWERS_FILE,
+    discard_output_on_failure,
+    require_empty_output,
 )
 from experiments.reasons import Reason
 from experiments.sources import probe_source

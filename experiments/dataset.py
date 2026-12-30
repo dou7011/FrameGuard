@@ -14,6 +14,10 @@ SCHEMA_VERSION = 1
 NORMAL_VARIANT = "normal"
 
 
+class DatasetError(Exception):
+    pass
+
+
 class VersionStatus(StrEnum):
     GENERATED = "generated"
     NOT_GENERATED = "not_generated"

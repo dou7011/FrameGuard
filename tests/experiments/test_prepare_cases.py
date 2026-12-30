@@ -97,7 +97,7 @@ def test_freeze_answer_names_the_first_and_last_frozen_frames(
     assert answer["正確位置"] == f"第 {first}～{last} 幀（{seconds}）"
 
 
-def test_running_again_keeps_the_existing_output(
+def test_output_folder_with_content_is_refused_and_kept(
     prepared_cases: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     make_folders(tmp_path)

@@ -2712,3 +2712,57 @@
 - 人工決定：使用者授權提交與推送
 - 驗收依據：無新增，沿用 W0123、W0134
 - 交接：合併到 `main` 待使用者授權
+
+## W0148 P09 以網站下載的原檔試跑老師的操作步驟
+
+- 時間與工作者：2026-12-30T11:15+08:00，Claude Code（結案後維護）
+- 開工確認：使用者回覆「你幫我試跑」，3 部影片由使用者在瀏覽器存檔後回覆「都存好了」；不包含提交、推送或合併授權
+- 任務與狀態：P01～P10 維持已完成
+- 規格確認：V1 沿用，需求與驗收條件不變
+- 影響階段：P09
+- 異動規則：無
+- 規則待辦：無
+- 管理項目：無
+- 變更與原因：`datasets/README.md` 補上 Pixabay 選尺寸的位置、下載後的檔名對照、建議先試的影片，並以這次的實測表取代先前轉檔版的 9 部結果
+- 工作區：feat/p09-teacher-cases;head=5eaf8d5;working_tree=modified（只有文件）;python=3.11.9;torch=2.7.1+cu128;gpu=RTX5060Ti
+- 驗證：來源為 `62217-502889166.mp4`、`84974-587646759.mp4`、`coverr-touch-lamp-6697-1080p.mp4`。`python -m experiments.prepare_cases` 57 秒完成，產生 21 部、失敗 0 部。`python -m experiments.evaluate --dataset datasets/cases/output --split test` 以 CUDA 分析全部 21 部（未指定 `--tuning`，使用 `config.py` 現行門檻）：凍結 TP 9、FP 0、FN 0；Farneback＋SSIM TP 5、FP 0、FN 4；RAFT Small＋SSIM TP 4、FP 0、FN 5；正常影片 3 部都沒有誤報。兩種方法都漏掉吊橋的 `deletion_5`、`deletion_15`、`deletion_30` 與夜燈的 `deletion_5`；水岸步道的 `deletion_5` 只有 Farneback 找到。網頁實際操作 3 部（夜燈 `deletion_30`、`normal`，吊橋 `freeze_30`），顯示的結果與位置都和 `answers.csv` 相同
+- 已知限制：吊橋 `deletion_30` 剪接處的平均絕對差為 2.87，低於約 3.1 的門檻（附近中位數 0.69 加最小增量 2.4），屬於既有方法的限制，沒有調整門檻；網頁以選檔測試，沒有測拖曳；沒有在只用 CPU 的電腦上比對這 21 部；沒有以 `quality.py --project` 產生關卡結果，合併前須執行
+- 人工決定：使用者要求由 AI 試跑，並自行完成影片存檔
+- 驗收依據：無新增，沿用 W0123、W0134
+- 交接：W0148 的文件變更未提交；下載的影片與輸出留在使用者電腦，不進版本控制
+
+## W0149 P09 依合併前審查更正說明並抽出輸出資料夾程式
+
+- 時間與工作者：2026-12-30T11:14+08:00，Claude Code（結案後維護；審查由 2 個唯讀子代理執行，修正由主代理單獨完成）
+- 開工確認：使用者以 `main` 為基準執行合併前審查後回覆「全部修正」；不包含提交、推送或合併授權
+- 任務與狀態：P01～P10 維持已完成
+- 規格確認：V1 沿用，需求與驗收條件不變
+- 影響階段：P04、P08、P09
+- 異動規則：無
+- 規則待辦：無
+- 管理項目：無
+- 變更與原因：更正 W0148 對吊橋漏抓原因的說法。W0148 以平均絕對差未達門檻解釋，但刪幀規則要求結構變化與光流位移同時超過門檻；重新計算後，`deletion_30` 的結構變化約 0.077，超過約 0.069 的門檻，漏抓是因為兩種光流位移都不夠大；`deletion_5` 與 `deletion_15` 則是結構變化和光流位移都未超過。W0148 記載的時間為預估值，實際早於本筆。`datasets/README.md` 另寫清楚重做時要刪除 `videos` 資料夾，檔名範例改用實際會出現的代碼；`docs/development.md` 補上隱藏檔不算輸出內容；輸出資料夾的檔名、檢查與清理移到 `experiments/output_folder.py`，`DatasetError` 移到 `dataset.py`；測試 `test_running_again_keeps_the_existing_output` 改名為 `test_output_folder_with_content_is_refused_and_kept`
+- 工作區：feat/p09-teacher-cases;head=5eaf8d5;working_tree=modified（含未提交的 W0148）;python=3.11.9;torch=2.7.1+cu128;gpu=RTX5060Ti
+- 驗證：搬移程式不改變行為，由既有測試確認，沒有新的紅燈。以使用者下載的 3 部原檔重跑，`annotations.json` 與 `answers.csv` 和 W0148 逐位元組相同，因此沿用 W0148 的 21 部比對結果。`quality.json` 的檢查分組執行，全部通過：pytest 583 項、Node 283 項、Ruff、Ruff format、Biome；文件的相對連結與錨點全部有效
+- 已知限制：同 W0148 的測試範圍限制；沒有以 `quality.py --project` 產生關卡結果，合併前須執行
+- 人工決定：使用者決定審查發現全部修正，包含可延後的模組拆分
+- 驗收依據：無新增，沿用 W0123、W0134
+- 交接：W0148、W0149 的變更未提交；新檔案 `experiments/output_folder.py` 提交時要一併加入
+
+## W0150 P09 登記試跑與審查修正的提交與推送授權
+
+- 時間與工作者：2026-12-30T11:14+08:00，Claude Code（結案後維護）
+- 開工確認：使用者回覆「提交並推送」；不包含合併到 `main` 的授權
+- 任務與狀態：P01～P10 維持已完成
+- 規格確認：V1 沿用，需求與驗收條件不變
+- 影響階段：P09
+- 異動規則：無
+- 規則待辦：無
+- 管理項目：無
+- 變更與原因：提交 W0148～W0150 並推送到 `feat/p09-teacher-cases`，包含新檔案 `experiments/output_folder.py`
+- 工作區：feat/p09-teacher-cases;parent=5eaf8d5;提交編號以 Git 紀錄為準
+- 驗證：程式與測試在 W0149 全部檢查通過後沒有修改；之後只新增這筆紀錄，並重跑文件檢查。暫存清單沒有影片、`answers.csv` 或資料集 JSON
+- 已知限制：同 W0148、W0149；沒有以 `quality.py --project` 產生關卡結果，合併前須執行
+- 人工決定：使用者授權提交與推送
+- 驗收依據：無新增，沿用 W0123、W0134
+- 交接：合併到 `main` 待使用者授權

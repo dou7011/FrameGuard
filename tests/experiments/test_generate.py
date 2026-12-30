@@ -17,9 +17,9 @@ import pytest
 from detectors.errors import ERROR_MESSAGES, ErrorCode
 from detectors.video import iter_frames, probe_video
 from experiments import frame_clips
+from experiments.dataset import DatasetError
 from experiments.edits import Deletion, Edit, Freeze
 from experiments.generate_test import (
-    DatasetError,
     generate_dataset,
     generate_designated_dataset,
     main,

@@ -1,11 +1,9 @@
 import argparse
 import random
-import shutil
 import sys
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor
-from contextlib import contextmanager, suppress
 from functools import partial
 from pathlib import Path
 
@@ -16,6 +14,7 @@ from detectors.video import iter_full_size_images
 from experiments.dataset import (
     VARIANTS,
     Dataset,
+    DatasetError,
     RejectedSource,
     SourceSelection,
     Variant,
@@ -25,6 +24,13 @@ from experiments.dataset import (
 from experiments.edits import source_indices
 from experiments.encoding import encode_h264
 from experiments.files import hash_file, write_json
+from experiments.output_folder import (
+    ANNOTATIONS_FILE,
+    MANIFEST_FILE,
+    VIDEOS_FOLDER,
+    discard_output_on_failure,
+    require_empty_output,
+)
 from experiments.placement import Placement, choose_placement
 from experiments.reasons import OUTPUT_FILE_ADVICE, Reason, ReasonCode
 from experiments.sources import (
@@ -41,20 +47,12 @@ from experiments.verification import verify_video
 DEFAULT_SEED = 42
 DEFAULT_TUNE_SOURCES = 5
 DEFAULT_WORKERS = 1
-VIDEOS_FOLDER = "videos"
-MANIFEST_FILE = "manifest.json"
-ANNOTATIONS_FILE = "annotations.json"
-ANSWERS_FILE = "answers.csv"
 
 STATUS_LABELS = {
     VersionStatus.GENERATED: "已產生",
     VersionStatus.NOT_GENERATED: "未產生",
     VersionStatus.VERIFICATION_FAILED: "驗證失敗",
 }
-
-
-class DatasetError(Exception):
-    pass
 
 
 def _pick_images(images: Iterable[np.ndarray], indices: Sequence[int]) -> Iterator[np.ndarray]:
@@ -141,38 +139,11 @@ def _build_dataset(
     return Dataset(seed, selection, versions)
 
 
-def _remove_partial_output(output_dir: Path) -> None:
-    shutil.rmtree(output_dir / VIDEOS_FOLDER, ignore_errors=True)
-    for name in (MANIFEST_FILE, ANNOTATIONS_FILE, ANSWERS_FILE):
-        with suppress(OSError):
-            (output_dir / name).unlink()
-
-
-@contextmanager
-def discard_output_on_failure(output_dir: Path) -> Iterator[None]:
-    try:
-        yield
-    except BaseException:
-        _remove_partial_output(output_dir)
-        raise
-
-
 def find_source_files(input_dir: Path) -> list[Path]:
     paths = list_source_files(input_dir)
     if not any(is_supported_file(path) for path in paths):
         raise DatasetError(f"在 {input_dir.name} 找不到原始來源，請確認輸入資料夾內有 MP4 影片。")
     return paths
-
-
-def require_empty_output(output_dir: Path) -> None:
-    if not output_dir.exists():
-        return
-    if not output_dir.is_dir() or any(
-        not path.name.startswith(".") for path in output_dir.iterdir()
-    ):
-        raise DatasetError(
-            f"輸出資料夾 {output_dir} 已有內容，請先確認並清空，或指定新的資料夾，再重新執行。"
-        )
 
 
 def _select_automatically(paths: Sequence[Path], seed: int, tune_sources: int) -> SourceSelection:
