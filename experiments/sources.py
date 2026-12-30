@@ -34,8 +34,15 @@ def load_grays(path: Path) -> list[np.ndarray]:
     return [frame.gray for frame in iter_frames(path)]
 
 
+def probe_source(path: Path) -> VideoInfo:
+    if not is_supported_file(path):
+        raise VideoError(ErrorCode.UNSUPPORTED_FORMAT)
+    return probe_video(path)
+
+
 def inspect_source(path: Path) -> Source:
-    return Source(path, hash_file(path)[:SOURCE_ID_LENGTH], probe_video(path))
+    info = probe_source(path)
+    return Source(path, hash_file(path)[:SOURCE_ID_LENGTH], info)
 
 
 def load_source_frames(source: Source) -> SourceFrames:
@@ -64,8 +71,6 @@ def inspect_sources(paths: Sequence[Path]) -> tuple[list[Source], dict[str, Reas
     rejected: dict[str, Reason] = {}
     for path in paths:
         try:
-            if not is_supported_file(path):
-                raise VideoError(ErrorCode.UNSUPPORTED_FORMAT)
             source = inspect_source(path)
         except VideoError as error:
             rejected[path.name] = Reason.from_video_error(error)

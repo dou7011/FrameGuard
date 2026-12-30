@@ -7,6 +7,7 @@ from pathlib import Path
 
 from detectors.events import EventKind
 from experiments.annotations import EvaluationError
+from experiments.edits import EVENT_NAMES
 from experiments.environment import PROJECT_FOLDER
 from experiments.files import write_json
 from experiments.measurement import MEASUREMENT_MODULES
@@ -18,7 +19,6 @@ RULE_FILES = (
     "experiments/scoring.py",
 )
 TUNING_FILE = "tuning.json"
-EVENT_NAMES = {EventKind.DELETION: "刪幀", EventKind.FREEZE: "凍結"}
 
 
 def hash_rules() -> str:

@@ -14,7 +14,7 @@
 | --- | --- | --- |
 | A | 約 50 MB 的 H.264 固定幀率 MP4，120 秒以內 | 自備 |
 | B | `frame_number_25.mp4`、`frame_number_30.mp4`、`frame_number_29_97.mp4` | 步驟 1 |
-| C | 含刪幀或凍結的短片，10 秒左右 | `datasets/generated` 內 `deletion_15` 或 `freeze_30` 版本，產生方式見 README |
+| C | 含刪幀或凍結的短片，10 秒左右 | `datasets/generated` 內 `deletion_15` 或 `freeze_30` 版本，產生方式見 `docs/development.md` |
 | D | 250 MB 的檔案 | PowerShell：`fsutil file createnew datasets\huge.mp4 262144000` |
 | E | 無法播放的檔案 | 把任一文字檔改名為 `broken.mp4` |
 | F | 至少有兩個事件的影片，120 秒以內 | 把同一來源的 `freeze_30` 與 `freeze_60` 版本接成一部：在 `datasets\two.txt` 寫兩行 `file '影片路徑'`（路徑以該文字檔所在位置為準），執行 `ffmpeg -f concat -safe 0 -i datasets\two.txt -c copy datasets\two_events.mp4` |

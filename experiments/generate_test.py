@@ -3,9 +3,9 @@ import random
 import shutil
 import sys
 from collections import Counter
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor
-from contextlib import suppress
+from contextlib import contextmanager, suppress
 from functools import partial
 from pathlib import Path
 
@@ -44,6 +44,7 @@ DEFAULT_WORKERS = 1
 VIDEOS_FOLDER = "videos"
 MANIFEST_FILE = "manifest.json"
 ANNOTATIONS_FILE = "annotations.json"
+ANSWERS_FILE = "answers.csv"
 
 STATUS_LABELS = {
     VersionStatus.GENERATED: "已產生",
@@ -142,21 +143,36 @@ def _build_dataset(
 
 def _remove_partial_output(output_dir: Path) -> None:
     shutil.rmtree(output_dir / VIDEOS_FOLDER, ignore_errors=True)
-    for name in (MANIFEST_FILE, ANNOTATIONS_FILE):
+    for name in (MANIFEST_FILE, ANNOTATIONS_FILE, ANSWERS_FILE):
         with suppress(OSError):
             (output_dir / name).unlink()
 
 
-def _find_source_files(input_dir: Path) -> list[Path]:
+@contextmanager
+def discard_output_on_failure(output_dir: Path) -> Iterator[None]:
+    try:
+        yield
+    except BaseException:
+        _remove_partial_output(output_dir)
+        raise
+
+
+def find_source_files(input_dir: Path) -> list[Path]:
     paths = list_source_files(input_dir)
     if not any(is_supported_file(path) for path in paths):
         raise DatasetError(f"在 {input_dir.name} 找不到原始來源，請確認輸入資料夾內有 MP4 影片。")
     return paths
 
 
-def _require_empty_output(output_dir: Path) -> None:
-    if output_dir.exists() and (not output_dir.is_dir() or any(output_dir.iterdir())):
-        raise DatasetError("輸出資料夾已有內容，請指定新的或空的資料夾。")
+def require_empty_output(output_dir: Path) -> None:
+    if not output_dir.exists():
+        return
+    if not output_dir.is_dir() or any(
+        not path.name.startswith(".") for path in output_dir.iterdir()
+    ):
+        raise DatasetError(
+            f"輸出資料夾 {output_dir} 已有內容，請先確認並清空，或指定新的資料夾，再重新執行。"
+        )
 
 
 def _select_automatically(paths: Sequence[Path], seed: int, tune_sources: int) -> SourceSelection:
@@ -198,8 +214,8 @@ def generate_dataset(
 ) -> Dataset:
     if tune_sources < 0:
         raise DatasetError("調參組來源數不可為負數，請指定 0 以上的整數。")
-    paths = _find_source_files(input_dir)
-    _require_empty_output(output_dir)
+    paths = find_source_files(input_dir)
+    require_empty_output(output_dir)
     selection = _select_automatically(paths, seed, tune_sources)
     return _write_dataset(selection, output_dir, seed, workers)
 
@@ -212,10 +228,10 @@ def generate_designated_dataset(
     workers: int = DEFAULT_WORKERS,
 ) -> Dataset:
     groups = {
-        Split.TUNE: _find_source_files(tune_dir),
-        Split.TEST: _find_source_files(test_dir),
+        Split.TUNE: find_source_files(tune_dir),
+        Split.TEST: find_source_files(test_dir),
     }
-    _require_empty_output(output_dir)
+    require_empty_output(output_dir)
     return _write_dataset(_select_designated(groups), output_dir, seed, workers)
 
 
@@ -223,19 +239,20 @@ def _write_dataset(
     selection: SourceSelection, output_dir: Path, seed: int, workers: int
 ) -> Dataset:
     (output_dir / VIDEOS_FOLDER).mkdir(parents=True)
-    try:
+    with discard_output_on_failure(output_dir):
         dataset = _build_dataset(selection, output_dir, seed, workers)
         write_json(output_dir / MANIFEST_FILE, dataset.to_manifest())
         write_json(output_dir / ANNOTATIONS_FILE, dataset.to_annotations())
-    except BaseException:
-        _remove_partial_output(output_dir)
-        raise
     return dataset
 
 
-def _print_summary(dataset: Dataset) -> None:
-    for rejected in dataset.selection.rejected:
+def print_rejected(sources: Iterable[RejectedSource]) -> None:
+    for rejected in sources:
         print(f"未採用來源 {rejected.file_name}：{rejected.reason.message}")
+
+
+def _print_summary(dataset: Dataset) -> None:
+    print_rejected(dataset.selection.rejected)
     for version in dataset.versions:
         label = STATUS_LABELS[version.status]
         for notice in version.notices:
@@ -244,6 +261,22 @@ def _print_summary(dataset: Dataset) -> None:
     print(f"調參組 {sizes[Split.TUNE]} 個來源、測試組 {sizes[Split.TEST]} 個來源")
     counts = Counter(version.status for version in dataset.versions)
     print("、".join(f"{label} {counts[status]} 部" for status, label in STATUS_LABELS.items()))
+
+
+def run_and_report(create_dataset: Callable[[], Dataset]) -> int:
+    try:
+        dataset = create_dataset()
+    except DatasetError as error:
+        print(str(error), file=sys.stderr)
+        return 1
+    except OSError as error:
+        print_file_error(error, OUTPUT_FILE_ADVICE)
+        return 1
+
+    _print_summary(dataset)
+    statuses = {version.status for version in dataset.versions}
+    has_output = VersionStatus.GENERATED in statuses
+    return 0 if has_output and VersionStatus.VERIFICATION_FAILED not in statuses else 1
 
 
 def _parse_options(argv: Sequence[str] | None) -> argparse.Namespace:
@@ -290,19 +323,7 @@ def _generate(options: argparse.Namespace) -> Dataset:
 def main(argv: Sequence[str] | None = None) -> int:
     use_utf8_output()
     options = _parse_options(argv)
-    try:
-        dataset = _generate(options)
-    except DatasetError as error:
-        print(str(error), file=sys.stderr)
-        return 1
-    except OSError as error:
-        print_file_error(error, OUTPUT_FILE_ADVICE)
-        return 1
-
-    _print_summary(dataset)
-    statuses = {version.status for version in dataset.versions}
-    has_output = VersionStatus.GENERATED in statuses
-    return 0 if has_output and VersionStatus.VERIFICATION_FAILED not in statuses else 1
+    return run_and_report(partial(_generate, options))
 
 
 if __name__ == "__main__":

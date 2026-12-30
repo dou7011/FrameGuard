@@ -2604,3 +2604,111 @@
 - 人工決定：使用者授權合併；另回覆「收尾」，授權提交並推送本筆紀錄、刪除 `docs/p09-ai-usage`
 - 驗收依據：無新增，沿用 W0123、W0134
 - 交接：本筆紀錄依使用者授權直接提交並推送到 `main`。`docs/p09-ai-usage` 確認已完全合併後，依使用者授權刪除本機與遠端分支
+
+## W0142 P09 重整 datasets 並提供老師測試說明
+
+- 時間與工作者：2026-12-30T09:30+08:00，Claude Code（結案後文件維護）
+- 開工確認：使用者要求 `datasets/demo_showcase` 改為 `datasets/cases`、`datasets/cpu_vs_cuda`、`datasets/recordings`，後兩者只保留空資料夾、不提供給老師，並在 `datasets/README.md` 寫明影片網址、處理程式與產生答案的方式；不包含提交、推送或合併授權
+- 任務與狀態：P01～P10 維持已完成
+- 規格確認：V1 沿用，需求與驗收條件不變
+- 影響階段：P09
+- 異動規則：無
+- 規則待辦：無
+- 管理項目：無
+- 變更與原因：3 個資料夾移到 `datasets` 下，`.gitignore` 只放行 `datasets/README.md` 與 3 個 `.gitkeep`；新增 `datasets/README.md`，使用現有的 `experiments.generate_test` 產生影片與答案，沒有新增程式；原展示手冊移到 `docs/demo-guide.md`，README、簡報資料、影片來源與評估檢查表的連結同步更新；SPEC 新增 D30
+- 工作區：main;head=861f1d6;working_tree=modified（文件、.gitignore 與資料夾搬移）;python=3.11.9;torch=2.7.1+cu128;gpu=RTX5060Ti
+- 驗證：以說明的參數剪出 3 部 10 秒影片並執行 `generate_test`，21 部全部產生且驗證通過，共 82 秒；用命令列分析其中 9 部（3 個來源的 normal、deletion_30、freeze_30），正常版沒有誤報，3 處刪幀兩種方法都在正確位置找到，3 處凍結都找到，其中 walk 的起點晚 5 幀（第 207～231 幀，答案為第 202～231 幀）。3 個下載頁都能開啟且有下載按鈕。文件的相對連結都存在。將 `quality.json` 的檢查分組同時執行，全部通過：pytest 3 組（tests/detectors、tests/api 與 tests/contracts 107 項、其他 255 項）、Node 283 項、Ruff、Ruff format、Biome
+- 已知限制：本機沒有原始下載檔，試跑使用 `datasets/original_test_ready` 的轉檔版並換算相同的起始秒數，沒有從網站重新下載測試；其餘 12 部沒有分析，也沒有用網頁操作。沒有以 `quality.py --project` 產生關卡結果
+- 人工決定：使用者決定資料夾安排與不提供給老師的內容
+- 驗收依據：無新增，沿用 W0123、W0134
+- 交接：W0142 的變更未提交。本機的案例、錄影、比較影片與腳本都已隨資料夾搬移，沒有刪除，仍不進版本控制；`make_demo.py` 移到 `datasets` 並修正專案根目錄的路徑
+
+## W0143 P09 一行指令產生測試影片與答案
+
+- 時間與工作者：2026-12-30T10:00+08:00，Claude Code（結案後維護）
+- 開工確認：使用者要求資料夾預先建好，老師只要放入下載的影片並執行程式，就能取得處理好的影片和答案；不包含提交、推送或合併授權
+- 任務與狀態：P01～P10 維持已完成
+- 規格確認：V1 沿用，需求與驗收條件不變
+- 影響階段：P04、P09
+- 異動規則：無
+- 規則待辦：無
+- 管理項目：無
+- 變更與原因：新增 `experiments/prepare_cases.py`，把 `datasets/cases/download` 的影片剪成 10 秒、短邊最多 720 像素，沿用 `generate_test` 產生 7 版，並輸出可用 Excel 開啟的 `answers.csv`；不需改檔名或自行執行 FFmpeg。`generate_test.py` 公開 3 個共用函式，輸出資料夾只有隱藏檔時視為空的。預先建立 `download`、`output` 兩個資料夾並更新 `.gitignore`；`datasets/README.md` 簡化為下載、執行、核對三步
+- 工作區：main;head=861f1d6;working_tree=modified（含未提交的 W0142）;python=3.11.9;torch=2.7.1+cu128;gpu=RTX5060Ti
+- 驗證：先寫測試再實作，新增 11 項。以 3 部影片試跑，56 秒產生 21 部並全部通過驗證；用命令列分析 9 部（normal、deletion_30、freeze_30），3 部正常版沒有誤報，3 處凍結位置完全相同，刪幀找到 2 處，吊橋的 deletion_30（第 15、16 幀之間）兩種方法都漏掉，原因未查。`quality.json` 的檢查分組執行，全部通過：pytest 573 項、Node 283 項、Ruff、Ruff format、Biome
+- 已知限制：試跑影片由 `datasets/original_test_ready` 補回開頭秒數模擬原始下載檔，沒有從網站重新下載測試；其餘 12 部沒有分析，也沒有用網頁操作。沒有以 `quality.py --project` 產生關卡結果
+- 人工決定：使用者決定改為放入影片後執行一次程式
+- 驗收依據：無新增，沿用 W0123、W0134
+- 交接：W0142、W0143 的變更未提交
+
+## W0144 P09 依審查修正測試影片的準備程式
+
+- 時間與工作者：2026-12-30T10:10+08:00，Claude Code（結案後維護；審查由 2 個唯讀子代理執行，修正由主代理單獨完成）
+- 開工確認：使用者執行程式審查後回覆「全部修正」，並要求 README 說明其他資料夾供上台報告與簡報使用，所以不提供影片；不包含提交、推送或合併授權
+- 任務與狀態：P01～P10 維持已完成
+- 規格確認：V1 沿用，需求與驗收條件不變
+- 影響階段：P04、P08、P09
+- 異動規則：無
+- 規則待辦：無
+- 管理項目：無
+- 變更與原因：答案表寫入失敗時清除未完成的輸出，原指令可直接重跑；輸出資料夾已有內容時，訊息寫出位置與清空的做法；`answers.csv` 新增「備註」標示看不出變化的版本，修改內容改用名詞表的「刪幀」。事件名稱對照表、位置說明、格式檢查與略過來源的訊息改為共用，不再重複。README 新增資料夾用途表、改以連結說明判斷標準，並寫明試跑條件；SPEC 補列新程式
+- 工作區：main;head=861f1d6;working_tree=modified（含未提交的 W0142、W0143）;python=3.11.9;torch=2.7.1+cu128;gpu=RTX5060Ti
+- 驗證：紅燈：修正前執行 `python -m pytest tests/experiments/test_prepare_cases.py`，4 項失敗、10 項通過，失敗原因為用詞、訊息缺少資料夾位置、寫入失敗後留下檔案、缺少備註欄；綠燈：修正後同一指令 14 項通過。以同樣 3 部影片重跑，21 部全部產生，`annotations.json` 與 W0143 完全相同，因此沿用 W0143 的 9 部比對結果；再次執行時依預期停下並顯示做法。`quality.json` 的檢查分組執行，全部通過：pytest 576 項、Node 283 項、Ruff、Ruff format、Biome
+- 已知限制：更正 W0143：當時新增的測試雖然先寫，但失敗原因是程式檔尚未存在，不符合 TEST-02 對紅燈的要求。仍沒有從網站重新下載原檔測試，也沒有用網頁操作；沒有以 `quality.py --project` 產生關卡結果
+- 人工決定：使用者決定全部修正
+- 驗收依據：無新增，沿用 W0123、W0134
+- 交接：W0142～W0144 的變更未提交；`datasets/README.md`、`datasets/cases/output/.gitkeep`、`experiments/prepare_cases.py` 與 `tests/experiments/test_prepare_cases.py` 是新檔案，提交時要一併加入
+
+## W0145 P09 精簡 README 與測試影片說明
+
+- 時間與工作者：2026-12-30T10:30+08:00，Claude Code（結案後文件維護）
+- 開工確認：使用者反映 README 內容太多、製作影片與測試的部分看不懂，要求檢查兩份 README；不包含提交、推送或合併授權
+- 任務與狀態：P01～P10 維持已完成
+- 規格確認：V1 沿用，需求與驗收條件不變
+- 影響階段：P09
+- 異動規則：無
+- 規則待辦：無
+- 管理項目：無
+- 變更與原因：README 有兩段製作測試影片的說明，和 `datasets/README.md` 重複且混有開發細節；改為只教 `prepare_cases` 一種做法，README 由 275 行減為 191 行。`datasets/README.md` 改寫成 3 個步驟與常見問題。評估用的產生指令與答案欄位移到 `docs/development.md`；執行設定、實測時間、斷網測試方式與較少遇到的限制移到新的 `docs/usage-notes.md`。前端驗收清單的指引同步更新，SPEC 新增 D31
+- 工作區：main;head=861f1d6;working_tree=modified（含未提交的 W0142～W0144）;python=3.11.9;torch=2.7.1+cu128;gpu=RTX5060Ti
+- 驗證：README、`datasets/README.md`、`docs` 與 `tests/manual` 的相對連結與標題錨點全部有效；依說明的轉檔指令把一部 HEVC 10 位元的 MOV 轉成 MP4，再執行 `prepare_cases`，7 個版本全部產生；檢查 README 安裝指令的 `tests/test_requirements.py` 通過。程式在 W0144 全部檢查通過後沒有修改，沒有重跑完整測試
+- 已知限制：同 W0144，仍沒有從網站重新下載原檔測試
+- 人工決定：使用者要求精簡說明
+- 驗收依據：無新增，沿用 W0123、W0134
+- 交接：W0142～W0145 的變更未提交；`docs/usage-notes.md` 是新檔案，提交時要一併加入
+
+## W0146 P09 依第二次審查整理程式並補充說明
+
+- 時間與工作者：2026-12-30T10:33+08:00，Claude Code（結案後維護；審查由 2 個唯讀子代理執行，修正由主代理單獨完成）
+- 開工確認：使用者執行第二次程式審查後回覆「連程式一起修」；不包含提交、推送或合併授權
+- 任務與狀態：P01～P10 維持已完成
+- 規格確認：V1 沿用，需求與驗收條件不變
+- 影響階段：P04、P09
+- 異動規則：無
+- 規則待辦：無
+- 管理項目：無
+- 變更與原因：說明文件補上程式只取第 2～12 秒並縮成 720p、如何由檔名找到原始影片、PowerShell 不允許啟用時的做法，判斷標準改為正確的「重疊部分占合併區間一半以上」，README 的 120 秒分析時間註明為 M3 Pro。程式將失敗清理集中到 `discard_output_on_failure`、兩個指令的錯誤處理集中到 `run_and_report`、秒數換算集中到 `Edit`，剪輯時不再計算用不到的雜湊，並改用較清楚的函式名稱；答案表的測試依沒有修改、刪幀、凍結拆開
+- 工作區：main;head=861f1d6;working_tree=modified（含未提交的 W0142～W0145）;python=3.11.9;torch=2.7.1+cu128;gpu=RTX5060Ti
+- 驗證：程式整理不改變行為，由既有測試確認，沒有新的紅燈。以同樣 3 部影片重跑，`annotations.json` 與 `answers.csv` 和修改前逐位元組相同，因此沿用 W0143 的 9 部比對結果。`quality.json` 的檢查分組執行，全部通過：pytest 583 項、Node 283 項、Ruff、Ruff format、Biome；文件的相對連結與錨點全部有效
+- 已知限制：仍沒有從網站重新下載原檔測試，也沒有用網頁操作；沒有以 `quality.py --project` 產生關卡結果
+- 人工決定：使用者決定程式與說明一起修正
+- 驗收依據：無新增，沿用 W0123、W0134
+- 交接：W0142～W0146 的變更未提交；5 個新檔案（`datasets/README.md`、`datasets/cases/output/.gitkeep`、`docs/usage-notes.md`、`experiments/prepare_cases.py`、`tests/experiments/test_prepare_cases.py`）提交時要一併加入
+
+## W0147 P09 登記老師測試影片的提交與推送授權
+
+- 時間與工作者：2026-12-30T10:40+08:00，Claude Code（結案後維護）
+- 開工確認：使用者回覆「提交並推送」；不包含合併到 `main` 的授權
+- 任務與狀態：P01～P10 維持已完成
+- 規格確認：V1 沿用，需求與驗收條件不變
+- 影響階段：P09
+- 異動規則：無
+- 規則待辦：無
+- 管理項目：無
+- 變更與原因：依 D03 使用短期分支 `feat/p09-teacher-cases` 提交 W0142～W0147，包含 5 個新檔案；影片、答案檔與報告用素材不進版本控制
+- 工作區：feat/p09-teacher-cases;parent=861f1d6;提交編號以 Git 紀錄為準
+- 驗證：程式與測試在 W0146 全部檢查通過後沒有修改；之後只新增這筆紀錄，並重跑文件檢查。暫存清單沒有影片、`answers.csv` 或資料集 JSON
+- 已知限制：同 W0146，沒有從網站重新下載原檔測試；沒有以 `quality.py --project` 產生關卡結果，合併前須執行
+- 人工決定：使用者授權提交與推送
+- 驗收依據：無新增，沿用 W0123、W0134
+- 交接：合併到 `main` 待使用者授權

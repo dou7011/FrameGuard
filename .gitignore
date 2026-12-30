@@ -22,12 +22,21 @@ node_modules/
 
 # 實驗資料與輸出（不進版本控制）
 datasets/*
-!datasets/demo_showcase/
-datasets/demo_showcase/*
-!datasets/demo_showcase/README.md
-!datasets/demo_showcase/*/
-datasets/demo_showcase/*/*
-!datasets/demo_showcase/*/.gitkeep
+!datasets/README.md
+!datasets/cases/
+!datasets/cpu_vs_cuda/
+!datasets/recordings/
+datasets/cases/*
+!datasets/cases/download/
+!datasets/cases/output/
+datasets/cases/download/*
+datasets/cases/output/*
+datasets/cpu_vs_cuda/*
+datasets/recordings/*
+!datasets/cases/download/.gitkeep
+!datasets/cases/output/.gitkeep
+!datasets/cpu_vs_cuda/.gitkeep
+!datasets/recordings/.gitkeep
 experiments/output/
 
 # 影片：所有影片皆不進版本控制，測試時即時產生

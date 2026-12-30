@@ -46,6 +46,39 @@ pip-audit -r requirements-dev.txt
 
 網頁操作依[前端人工驗收清單](../tests/manual/frontend_checklist.md)在桌面版 Chrome 與 Edge 驗收。
 
+## 產生評估用的測試資料
+
+只想試用時，請看[測試影片說明](../datasets/README.md)。這裡是正式評估使用的指令，可以控制分組與種子。
+
+把自有或已授權的 MP4 放進 `datasets/original`（不進版本控制），同一段原始影片只放一個檔案，再執行：
+
+```sh
+python -m experiments.generate_test --input datasets/original --output datasets/generated --seed 42
+python -m experiments.frame_clips --output datasets/frame_clips
+```
+
+- 每個來源產生正常、刪 5／15／30 幀、凍結 15／30／60 幀共 7 版，統一移除音訊並以相同參數重新編碼。
+- `annotations.json` 是答案，只供評估使用，並記錄每部影片的 SHA-256；評估前內容不符的影片會列為失敗，不計分；`manifest.json` 記錄種子、來源、分組、影格數，以及未產生或驗證失敗的原因。
+- 輸出資料夾必須是新的或空的。`--tune-sources` 指定調參組來源數，預設 5，最多為可用來源的一半；實際數量記在 `manifest.json` 的 `splits`。
+- 要自行決定分組時，以 `--tune-input` 與 `--test-input` 取代 `--input`，分別指定調參與測試的來源資料夾；同一個檔案同時出現在兩組會停止並列出檔名。
+- `--workers` 指定同時處理的來源數，預設 1；數量不影響產生的內容，只影響時間、處理器與記憶體用量。
+- 來源至少要有「修改長度＋32」幀才能產生該版本，例如凍結 60 幀需要 92 幀。
+- 選位優先採用前後都有活動且看得出變化的位置，其次是看得出變化的位置；所有位置都看不出變化時才標 `is_low_discernibility`，例如全靜止的影片。未採用最佳位置的原因記在 `manifest.json` 的 `placement_issue`。
+- `manifest.json` 的 `is_position_confirmed` 為 `false` 時，表示畫面變化太小，無法從畫面核對答案是否差一幀，請人工確認。
+- 磁碟空間不足等讀寫錯誤會中止執行並移除未完成的輸出，排除原因後可用相同指令重跑。
+- 非 MP4 或無法使用的檔案不會中斷執行，會列在 `manifest.json` 並顯示原因。
+- `frame_clips` 產生帶可見幀號（從 0 起）的 25、30、29.97 FPS 影片，只供播放器驗收。
+- 每個版本只改一處，位置由程式挑選；加上 `--seed 7` 之類的數字可以換位置。
+
+`annotations.json` 的 `events` 欄位（沒有修改的影片是空的）：
+
+| 類型 | 欄位 | 意義 |
+| --- | --- | --- |
+| 刪幀 | `frame` | 刪除後接上的第一個影格。`frame` 為 75 時，網頁會顯示「第 74、75 幀之間」 |
+| 凍結 | `start_frame` | 凍結的第一個影格 |
+| 凍結 | `end_frame_exclusive` | 恢復正常的第一個影格 |
+| 兩者 | `start_s`、`end_s` | 對應的秒數 |
+
 ## 批次評估
 
 批次評估先跑調參組選門檻，確定寫入設定後才跑測試組（兩輪都已完成，P08 已驗收）：

@@ -318,9 +318,9 @@ with torch.inference_mode():
 
 ### 5.9 作品展示
 
-7 分鐘的流程、案例答案與備用錄影見[展示手冊](../datasets/demo_showcase/README.md)。影片放在小組的雲端資料夾。截圖由組員從系統畫面或錄影擷取。
+7 分鐘的流程、案例答案與備用錄影見[展示手冊](demo-guide.md)。影片放在小組的雲端資料夾。截圖由組員從系統畫面或錄影擷取。
 
-來源：[測試結果](evaluation-results.md)、[速度比較](speed-comparison.md)、[展示手冊](../datasets/demo_showcase/README.md)
+來源：[測試結果](evaluation-results.md)、[速度比較](speed-comparison.md)、[展示手冊](demo-guide.md)
 
 ## 6. 結論與未來改進
 
@@ -420,7 +420,7 @@ YOLO 找的是畫面中有什麼物體，本專題要找的是時間是否連續
 **程式是 AI 寫的，你們做了什麼？**
 依實際情況回答。專案紀錄可以佐證的有：決定題目與需求、選擇方案、核准每個階段、尋找與篩選影片、試跑與驗收。
 
-其他題目見[展示手冊](../datasets/demo_showcase/README.md)的「可能被問到的問題」。
+其他題目見[展示手冊](demo-guide.md)的「可能被問到的問題」。
 
 ## 9. 組員完成前的檢查
 

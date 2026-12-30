@@ -1,7 +1,7 @@
 # FrameGuard 完整計畫規格書
 
 <!-- project-pilot:begin -->
-> 專案同步：W0141（P09）｜當前：既有階段已驗收
+> 專案同步：W0147（P09）｜當前：既有階段已驗收
 
 ## 實作與驗收現況
 
@@ -18,13 +18,13 @@
 | [P09 跨平台整合、交付文件與展示準備](phases/P09.md) | 已完成 | 7/7 | 9/9 | 通過 W0123 | 通過 W0121 | 通過 W0121 |
 | [P10 健檢修正與回歸](phases/P10.md) | 已完成 | 4/4 | 5/5 | 通過 W0134 | 通過 W0133 | 通過 W0133 |
 
-最新紀錄：[W0141](WORKLOG.md) 將 AI 使用說明合併到 main
+最新紀錄：[W0147](WORKLOG.md) 登記老師測試影片的提交與推送授權
 
 - 影響階段：P09
 - 異動規則：無
 - 規則待辦：無
-- 變更與原因：將 `docs/p09-ai-usage` 以快轉方式合併到 `main` 並推送；程式、測試與設定沒有修改
-- 驗證：合併後本機與遠端 `main` 都在 d80f4aa，內容和 W0140 通過品質檢查的版本相同；合併前文件檢查通過
+- 變更與原因：依 D03 使用短期分支 `feat/p09-teacher-cases` 提交 W0142～W0147，包含 5 個新檔案；影片、答案檔與報告用素材不進版本控制
+- 驗證：程式與測試在 W0146 全部檢查通過後沒有修改；之後只新增這筆紀錄，並重跑文件檢查。暫存清單沒有影片、`answers.csv` 或資料集 JSON
 
 ## 變更、決策與改善紀錄
 
@@ -201,7 +201,7 @@ YouTube 或遠端網址、攝影機錄製、帳號、資料庫、歷史紀錄、
 - 主流程：`python -m experiments.generate_test --input … --output … --seed 42`；依原始來源自動分組（調參／測試），或以 `--tune-input`、`--test-input` 分別指定兩組來源（CR-009），每來源產生正常、刪 5／15／30、凍結 15／30／60 共 7 版；刪除 `[k,k+n)` → 接點 `k`、總幀 `N−n`；凍結把 `[k,k+n)` 改成原第 `k` 幀；預留前後活動區；同參數重新編碼；答案另存 JSON；manifest 記種子、來源、版本、FPS、影格數、篩選理由；生成後重新解碼驗證。另提供帶可見幀號的 25、30、29.97 FPS 播放器驗收片產生功能。
 - 替代與失敗流程：指定分組時同一部影片出現在兩組，不產生資料集並列出檔名；無法選位者不生成並記原因；全靜止來源保留正常版，靜態修改版列低可辨識度。
 - 可觀察結果：同種子重跑得到相同標註；重新解碼的影格數、接點與區間與答案一致。
-- 目前實作與證據：已實作於 `experiments/`（`generate_test.py` 命令列與產生流程、`dataset.py` 版本與 JSON 紀錄、`edits.py` 刪幀與凍結、`placement.py` 選位、`splits.py` 分組、`sources.py` 來源檢查、`verification.py` 重解碼驗證、`reasons.py` 原因碼、`encoding.py` 共用編碼器、`frame_clips.py` 幀號片），`tests/experiments/` 78 項通過（W0022），人工驗收通過 W0023。輸出 `videos/`、`annotations.json`（答案）與 `manifest.json`；選位前後各保留 16 幀，優先選兩側 15 對中至少 3 對有變化且修改本身看得出來的位置，其次選看得出來的位置，都沒有才標 `is_low_discernibility`，原因記於 `placement_issue`；無法從畫面排除答案差一幀時 `is_position_confirmed` 為 `false`；讀寫錯誤會移除未完成的輸出；調參組預設 5 個來源，最多為可用來源的一半；音訊一律移除。已用於兩輪實拍素材：第一輪測試組 231 個版本（W0085）、第二輪測試組 280 個版本（W0090），全部分析成功。每個版本另記影片的 `sha256`，供評估前核對內容（W0053）。指定分組時 `manifest.json` 的 `requested_tune` 為 `null`，未採用的來源另記所屬組別；`--workers` 可同時處理多個來源，產生的內容相同（W0086）。
+- 目前實作與證據：已實作於 `experiments/`（`generate_test.py` 命令列與產生流程、`dataset.py` 版本與 JSON 紀錄、`edits.py` 刪幀與凍結、`placement.py` 選位、`splits.py` 分組、`sources.py` 來源檢查、`verification.py` 重解碼驗證、`reasons.py` 原因碼、`encoding.py` 共用編碼器、`frame_clips.py` 幀號片），`tests/experiments/` 78 項通過（W0022），人工驗收通過 W0023。輸出 `videos/`、`annotations.json`（答案）與 `manifest.json`；選位前後各保留 16 幀，優先選兩側 15 對中至少 3 對有變化且修改本身看得出來的位置，其次選看得出來的位置，都沒有才標 `is_low_discernibility`，原因記於 `placement_issue`；無法從畫面排除答案差一幀時 `is_position_confirmed` 為 `false`；讀寫錯誤會移除未完成的輸出；調參組預設 5 個來源，最多為可用來源的一半；音訊一律移除。已用於兩輪實拍素材：第一輪測試組 231 個版本（W0085）、第二輪測試組 280 個版本（W0090），全部分析成功。每個版本另記影片的 `sha256`，供評估前核對內容（W0053）。指定分組時 `manifest.json` 的 `requested_tune` 為 `null`，未採用的來源另記所屬組別；`--workers` 可同時處理多個來源，產生的內容相同（W0086）。`prepare_cases.py` 供老師試用：把 `datasets/cases/download` 的影片剪成 10 秒、短邊最多 720 像素，再以同一流程產生 7 版，另輸出 `answers.csv`；輸出資料夾只有隱藏檔時視為空的（W0143）。
 
 ### R09 小規模批次評估與調參（必備）
 
@@ -227,7 +227,7 @@ YouTube 或遠端網址、攝影機錄製、帳號、資料庫、歷史紀錄、
 | Web 後端 | 已建立（P06） | Flask（應用工廠 `create_app`）、Jinja；內建伺服器本機 `127.0.0.1`、`threaded=True`（D08、ADR-001） | 替代：Waitress 會緩衝串流；不需 Redis／Celery | `app.py`、`jobs.py`；FLASK、API、LOCAL-02 |
 | 分析核心 | 已建立（P02、P03、P05） | PyAV＋FFmpeg、OpenCV（單一套件，預設 `opencv-python-headless`）、NumPy、scikit-image、PyTorch／TorchVision `raft_small` | 計畫書指定；核心不引用 Flask | `detectors/`；PY、TEST |
 | 前端 | 已建立（P07） | 原生 JS（ES module）、CSS、Chart.js 隨附於 `static/vendor/`；Biome 檢查（D07） | 替代：ESLint＋Prettier 需 npm 專案 | `templates/`、`static/`；WEB、JS |
-| 實驗工具 | 已建立（P04、P08） | `experiments/generate_test.py`、`evaluate.py`（`annotations.py`、`reports.py`、`tuning.py`、`scoring.py`、`pipelines.py`、`measurement.py`），標準庫 CSV／JSON | 與網頁共用分析核心與設定 | `experiments/`；PY |
+| 實驗工具 | 已建立（P04、P08） | `experiments/generate_test.py`、`prepare_cases.py`、`evaluate.py`（`annotations.py`、`reports.py`、`tuning.py`、`scoring.py`、`pipelines.py`、`measurement.py`），標準庫 CSV／JSON | 與網頁共用分析核心與設定 | `experiments/`；PY |
 | 測試 | 已建立（P01 起） | pytest（含 Flask test client）、`node --test`（CT-001 消費端）、人工驗收腳本（D04、D11） | 替代：Playwright；成本約多 1～2 天 | `tests/`；TEST、LOCAL-01 |
 | 品質 | 已建立（P01） | Ruff（lint＋format）、Biome、`docs/ai/quality.py`；不做型別檢查（PY-04 例外） | D06、D10 | 根目錄；LOCAL-01、LOCAL-03 |
 
@@ -368,7 +368,7 @@ PyTorch 維持 2.7.1：升級可能改變光流數值與 CUDA 相容性，須重
 | N01 | [P02](phases/P02.md)；P01 | P02-T02 裝置選擇與 CPU 回退 | `detectors/flow.py` | P02-AC01、P02-AC04 CPU 完成、CUDA 失敗回退 | 自動測試與人工驗收通過 W0011；CUDA 失敗以替身測試；真實 CUDA 於 P08 兩輪評估使用（W0085、W0090） |
 | R01 | [P03](phases/P03.md)；P01 | P03-T01、P03-T02、P03-T03 探測驗證、解碼時間軸、錯誤碼 | `detectors/video.py`、`detectors/errors.py` | P03-AC01、P03-AC02、P03-AC03 時間軸、拒絕條件、縮放 | 自動測試通過 W0013，人工驗收通過 W0014 |
 | R01 | [P04](phases/P04.md)；P03 | P04-T05 P03 審查修正 | `detectors/video.py`、`detectors/mp4.py`、`detectors/errors.py`、`detectors/limits.py` | P04-AC04、P04-AC05 轉封裝、剪尾、截斷、尺寸與錯誤原因 | 自動測試通過 W0020，人工驗收通過 W0023 |
-| R08 | [P04](phases/P04.md)；P03 | P04-T01、P04-T02、P04-T03、P04-T04 產生器、分組、重解碼驗證、幀號片；指定調參與測試來源由 P08 實作（CR-009，W0086，見 R09） | `experiments/generate_test.py`、`experiments/frame_clips.py` | P04-AC01、P04-AC02、P04-AC03 標註正確、可重現、答案隔離 | 自動測試通過 W0022（W0016、W0018 經審查退回），人工驗收通過 W0023 |
+| R08 | [P04](phases/P04.md)；P03 | P04-T01、P04-T02、P04-T03、P04-T04 產生器、分組、重解碼驗證、幀號片；指定調參與測試來源由 P08 實作（CR-009，W0086，見 R09） | `experiments/generate_test.py`、`experiments/frame_clips.py`、`experiments/prepare_cases.py`（W0143、W0144） | P04-AC01、P04-AC02、P04-AC03 標註正確、可重現、答案隔離 | 自動測試通過 W0022（W0016、W0018 經審查退回），人工驗收通過 W0023 |
 | R01 | [P05](phases/P05.md)；P03 | P05-T05 拒絕極窄影片（CR-001） | `detectors/video.py`、`detectors/errors.py` | P05-AC06、P05-AC07 過窄拒絕、7 像素可分析 | 自動測試通過 W0027，人工驗收通過 W0028 |
 | R02 | [P05](phases/P05.md)；P02、P03 | P05-T02、P05-T03 刪幀判定與分析串接 | `detectors/events.py`、`detectors/analyzer.py` | P05-AC01、P05-AC04、P05-AC05 尖峰與合併、真實 CPU 端到端、方法失敗 | 自動測試通過 W0027，人工驗收通過 W0028 |
 | R03 | [P05](phases/P05.md)；P03 | P05-T01、P05-T02 共用特徵與凍結判定 | `detectors/features.py`、`detectors/events.py` | P05-AC02、P05-AC03 凍結長度與片尾、活動不足 | 自動測試通過 W0027，人工驗收通過 W0028 |
@@ -476,6 +476,8 @@ P09 納入計畫書 §8.1 全部驗收清單：真實雙光流、錯誤訊息、
 | D27 2026-12-28 | E4 的 140 部完整評估 | 以 P08 的兩輪評估視為已涵蓋，不另外執行；簡報寫實際數量，不寫成另做過 140 部評估 | R09／P08、P09 | 使用者回覆、W0118 |
 | D28 2026-12-28 | 全案結案 | 簽收範圍為 P01～P09，交付版本為 `main` 的 5c0f573，後續維護人為組長；接受 PyTorch 2.7.1 的已知漏洞、Linux 未實測、Mac 只試跑案例 2，E1～E3 不做，以後要做須另行核准 | 全部 | 使用者回覆、W0125 |
 | D29 2026-12-28 | 繳交文件的安排 | AI 使用說明獨立成 `docs/ai-usage.md`，自行實作的範圍寫在 README，第三方來源與論文集中在 `THIRD_PARTY_NOTICES`；README 保留產生測試資料，開發用的指令移到 `docs/development.md` | R10／P09 | 使用者回覆、W0126 |
+| D30 2026-12-30 | `datasets` 的安排與老師測試 | 取代 D25 的資料夾安排：`cases`、`cpu_vs_cuda`、`recordings` 直接放在 `datasets`，進版本控制的只有 `datasets/README.md` 與空資料夾；老師依說明從素材網站下載 3 部原片，放進預先建好的 `datasets/cases/download`，執行 `python -m experiments.prepare_cases` 一次完成剪輯、測試影片與答案。`cpu_vs_cuda`、`recordings` 的內容不提供給老師，展示手冊移到 `docs/demo-guide.md`。代價是老師拿不到小組的 5 部案例，測試影片的修改位置也可能和小組電腦上的不同，以各自的 `answers.csv` 為準 | R10／P09 | 使用者回覆、W0142、W0143 |
+| D31 2026-12-30 | README 精簡 | 取代 D29「README 保留產生測試資料」的部分：README 只留一般使用者需要的內容，製作測試影片只教 `prepare_cases` 一種做法，步驟集中在 `datasets/README.md`；評估用的產生指令移到 `docs/development.md`，執行設定、實測時間與較少遇到的限制移到新的 `docs/usage-notes.md`。各平台實測狀態、安裝、授權、自行實作範圍與 AI 使用說明保留 | R10／P09 | 使用者回覆、W0145 |
 
 - W0007：P01人工驗收通過，階段由待驗收改為已完成；需求、規格與驗收條件無變更，P02仍待開始且未取得開工授權。
 
@@ -497,6 +499,12 @@ P09 納入計畫書 §8.1 全部驗收清單：真實雙光流、錯誤訊息、
 
 ### 規格演進與實作證據
 
+- W0147：正文不變；使用者授權提交並推送 W0142～W0147，需求、判定規則、門檻、驗收條件與 CT-001 不變。
+- W0146：正文不變；依第二次審查整理產生器的共用程式並補充說明文件，產生的標註與答案逐位元組相同，需求、判定規則、門檻、驗收條件與 CT-001 不變。
+- W0145：新增 D31，精簡 README 與 `datasets/README.md`，細節移到 `docs/development.md` 與 `docs/usage-notes.md`；需求、判定規則、門檻、驗收條件與 CT-001 不變。
+- W0144：依審查修正 `prepare_cases.py`：答案表寫入失敗時清除未完成的輸出，看不出變化的版本在 `answers.csv` 的「備註」標示，輸出資料夾已有內容時寫出位置與做法；第 3 章實驗工具與 R08 追溯列補上此程式。產生版本、選位、判定規則、門檻、驗收條件與 CT-001 不變。
+- W0143：R08 新增一鍵準備指令 `experiments/prepare_cases.py` 與中文答案表 `answers.csv`，更新 D30；產生版本、選位、判定規則、門檻、驗收條件與 CT-001 不變。
+- W0142：新增 D30，`datasets` 改為可供老師自行下載、處理並核對答案，取代 D25 的資料夾安排；需求、判定規則、門檻、驗收條件與 CT-001 不變。
 - W0141：使用者授權將 W0139、W0140 的文件更新合併到 `main`；需求、判定規則、門檻、驗收條件與 CT-001 不變。
 - W0140：使用者授權提交並推送 W0139 的文件更新；需求、判定規則、門檻、驗收條件與 CT-001 不變。
 - W0139：更新 R10 的 AI 使用說明，補上 P10 與 Claude Code 修改簡報；需求、判定規則、門檻、驗收條件與 CT-001 不變。

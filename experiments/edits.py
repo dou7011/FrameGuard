@@ -11,6 +11,7 @@ from detectors.events import EventKind
 
 CHANGED_GRAY_LEVEL = 15
 ACTIVE_PIXEL_RATIO = 0.001
+EVENT_NAMES = {EventKind.DELETION: "刪幀", EventKind.FREEZE: "凍結"}
 
 
 def has_visible_change(previous: np.ndarray, current: np.ndarray) -> bool:
@@ -28,6 +29,9 @@ class Edit(ABC):
     def end_frame(self) -> int:
         return self.start_frame + self.length
 
+    def start_s(self, rate: Fraction) -> float:
+        return float(self.start_frame / rate)
+
     @property
     @abstractmethod
     def replacement_indices(self) -> list[int]: ...
@@ -41,6 +45,9 @@ class Edit(ABC):
 
     @abstractmethod
     def to_event(self, rate: Fraction) -> dict[str, object]: ...
+
+    @abstractmethod
+    def describe_position(self, rate: Fraction) -> str: ...
 
 
 @dataclass(frozen=True)
@@ -59,13 +66,17 @@ class Deletion(Edit):
         return has_visible_change(grays[self.start_frame - 1], grays[self.end_frame])
 
     def to_event(self, rate: Fraction) -> dict[str, object]:
-        junction_s = float(self.start_frame / rate)
+        junction_s = self.start_s(rate)
         return {
             "kind": str(self.kind),
             "frame": self.start_frame,
             "start_s": junction_s,
             "end_s": junction_s,
         }
+
+    def describe_position(self, rate: Fraction) -> str:
+        frames = f"第 {self.start_frame - 1}、{self.start_frame} 幀之間"
+        return f"{frames}（{self.start_s(rate):.3f} 秒）"
 
 
 @dataclass(frozen=True)
@@ -84,14 +95,21 @@ class Freeze(Edit):
         replaced = grays[self.start_frame + 1 : self.end_frame]
         return any(has_visible_change(grays[self.start_frame], gray) for gray in replaced)
 
+    def end_s(self, rate: Fraction) -> float:
+        return float(self.end_frame / rate)
+
     def to_event(self, rate: Fraction) -> dict[str, object]:
         return {
             "kind": str(self.kind),
             "start_frame": self.start_frame,
             "end_frame_exclusive": self.end_frame,
-            "start_s": float(self.start_frame / rate),
-            "end_s": float(self.end_frame / rate),
+            "start_s": self.start_s(rate),
+            "end_s": self.end_s(rate),
         }
+
+    def describe_position(self, rate: Fraction) -> str:
+        frames = f"第 {self.start_frame}～{self.end_frame - 1} 幀"
+        return f"{frames}（{self.start_s(rate):.3f}～{self.end_s(rate):.3f} 秒）"
 
 
 def source_indices(frame_count: int, edit: Edit | None) -> list[int]:
